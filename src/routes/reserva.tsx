@@ -5,6 +5,7 @@ export const Route = createFileRoute("/reserva")({
   head: () => ({
     meta: [
       { title: "Reservar turno" },
+      { name: "robots", content: "index, follow" },
       {
         name: "description",
         content:

@@ -55,7 +55,7 @@ async function serveSeoFile(req, res, pathname) {
 
   if (pathname === "/robots.txt") {
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
-    const body = `User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ${origin}/sitemap.xml\n`;
+    const body = `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /agenda\nDisallow: /estadisticas\nDisallow: /configuracion\nDisallow: /profesionales\nDisallow: /plan\nDisallow: /mis-turnos\nDisallow: /mis-datos\nDisallow: /book\nSitemap: ${origin}/sitemap.xml\n`;
     return res.end(req.method === "HEAD" ? undefined : body);
   }
 
@@ -68,7 +68,10 @@ async function serveSeoFile(req, res, pathname) {
         locations.add(`${origin}/${encodeURIComponent(slug)}/${encodeURIComponent(store.code)}`);
     }
     const urls = [...locations]
-      .map((location) => `  <url><loc>${escapeXml(location)}</loc></url>`)
+      .map(
+        (location, index) =>
+          `  <url>\n    <loc>${escapeXml(location)}</loc>\n    <changefreq>${index < 2 ? "weekly" : "monthly"}</changefreq>\n    <priority>${index === 0 ? "1.0" : index === 1 ? "0.9" : "0.8"}</priority>\n  </url>`,
+      )
       .join("\n");
     const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
     res.setHeader("Content-Type", "application/xml; charset=utf-8");

@@ -6,6 +6,31 @@ import { Button } from "@/components/ui/button";
 import { useAppAuth } from "@/lib/auth-context";
 
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Mi Turno Ya Reservado | Reservá turnos online" },
+      {
+        name: "description",
+        content:
+          "Encontrá sucursales y profesionales, consultá servicios y reservá tu próximo turno online de forma simple.",
+      },
+      { name: "robots", content: "index, follow" },
+      {
+        property: "og:title",
+        content: "Mi Turno Ya Reservado | Reservá turnos online",
+      },
+      {
+        property: "og:description",
+        content: "Encontrá sucursales y reservá turnos online de forma rápida.",
+      },
+    ],
+    links: [
+      {
+        rel: "canonical",
+        href: "https://mi-turno-ya-reservado.vercel.app/",
+      },
+    ],
+  }),
   component: RootRedirect,
 });
 

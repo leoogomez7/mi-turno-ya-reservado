@@ -43,6 +43,7 @@ export const Route = createFileRoute("/$storeSlug/$storeCode")({
     return {
       meta: [
         { title },
+        { name: "robots", content: "index, follow" },
         { name: "description", content: description },
         { property: "og:title", content: title },
         { property: "og:description", content: description },
