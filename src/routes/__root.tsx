@@ -176,7 +176,21 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <CloudDataBootstrap>
-          <Outlet />
+          <div className="flex min-h-screen flex-col">
+            <div className="flex-1">
+              <Outlet />
+            </div>
+            <footer className="border-t border-border/60 bg-background/80 px-4 py-4 text-center text-xs text-muted-foreground backdrop-blur-xl">
+              <a
+                href="https://lrg-web-developer.vercel.app"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="transition-colors hover:text-gold"
+              >
+                Web diseñada por lrg-web-developer.vercel.app
+              </a>
+            </footer>
+          </div>
           <Toaster theme="dark" position="top-center" />
           <OverlayScrollbar />
         </CloudDataBootstrap>

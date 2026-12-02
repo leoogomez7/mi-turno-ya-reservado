@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { LogOut, Menu } from "lucide-react";
 import logo from "../../logo.png";
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,6 @@ export function SiteHeader() {
   const [registrationDialogOpen, setRegistrationDialogOpen] = useState(false);
   const { isAuthenticated, user, role, login, register, logout } = useAppAuth();
   const location = useLocation();
-  const navigate = useNavigate();
   const [branchInfo, setBranchInfo] = useState(() => {
     const code = getCurrentStoreCode();
     const store = getAvailableStores().find((item) => item.code === code);
@@ -97,7 +96,6 @@ export function SiteHeader() {
       console.error("No se pudo liberar el horario temporal antes de cerrar sesión", error);
     }
     await logout();
-    await navigate({ to: "/", replace: true });
   }
 
   return (
@@ -346,6 +344,16 @@ export function SiteHeader() {
               </nav>
             </div>
           </SheetContent>
+        </div>
+        <div className="border-t border-border/40 px-2 py-1 text-center text-[10px] leading-4 text-muted-foreground sm:text-xs">
+          <a
+            href="https://lrg-web-developer.vercel.app"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="transition-colors hover:text-gold"
+          >
+            Web diseñada por lrg-web-developer.vercel.app
+          </a>
         </div>
         <Dialog open={authDialogOpen} onOpenChange={setAuthDialogOpen}>
           <DialogContent>

@@ -73,7 +73,7 @@ function KindeSession({ children }: { children: ReactNode }) {
       register: (_requestedRole = "client", email) => startAuth(register, "client", email),
       logout: async () => {
         setRole(null);
-        await logout({ redirectUrl: `${window.location.origin}/` });
+        await logout({ redirectUrl: "https://mi-turno-ya-reservado.vercel.app/" });
       },
     };
   }, [
