@@ -2572,32 +2572,33 @@ export function ProfessionalsManager() {
                   id={serviceDraft.id}
                   duration={serviceDraft.duration}
                   isFullDay={serviceDraft.isFullDay ?? false}
-                  usesRanges={serviceDraft.usesRanges ?? false}
                   className="sm:col-span-2"
                   onDurationChange={(duration) => setServiceDraft({ ...serviceDraft, duration })}
                   onFullDayChange={(isFullDay) => setServiceDraft({ ...serviceDraft, isFullDay })}
-                  onUsesRangesChange={(usesRanges) =>
-                    setServiceDraft({
-                      ...serviceDraft,
-                      usesRanges,
-                      ...(usesRanges
-                        ? {}
-                        : { weeklyRanges: [], dateRanges: [], ranges: undefined }),
-                    })
-                  }
                 />
+                {serviceDraft.isFullDay && (
+                  <ServiceRangesSelector
+                    id={serviceDraft.id}
+                    checked={serviceDraft.usesRanges ?? false}
+                    weeklyRanges={serviceDraft.weeklyRanges ?? []}
+                    dateRanges={serviceDraft.dateRanges ?? []}
+                    professional={form}
+                    className="sm:col-span-2"
+                    onCheckedChange={(usesRanges) =>
+                      setServiceDraft({
+                        ...serviceDraft,
+                        usesRanges,
+                        ...(usesRanges
+                          ? {}
+                          : { weeklyRanges: [], dateRanges: [], ranges: undefined }),
+                      })
+                    }
+                    onRangesChange={(weeklyRanges, dateRanges) =>
+                      setServiceDraft({ ...serviceDraft, weeklyRanges, dateRanges })
+                    }
+                  />
+                )}
               </div>
-              {serviceDraft.isFullDay && serviceDraft.usesRanges && (
-                <ServiceRangesFields
-                  id={serviceDraft.id}
-                  weeklyRanges={serviceDraft.weeklyRanges ?? []}
-                  dateRanges={serviceDraft.dateRanges ?? []}
-                  professional={form}
-                  onChange={(weeklyRanges, dateRanges) =>
-                    setServiceDraft({ ...serviceDraft, weeklyRanges, dateRanges })
-                  }
-                />
-              )}
               <DialogFooter>
                 <Button
                   type="button"
@@ -2989,44 +2990,39 @@ export function ProfessionalsManager() {
                             id={service.id}
                             duration={service.duration}
                             isFullDay={service.isFullDay ?? false}
-                            usesRanges={
-                              service.usesRanges ??
-                              Boolean(
-                                service.ranges?.length ||
-                                service.weeklyRanges?.length ||
-                                service.dateRanges?.length,
-                              )
-                            }
                             className="sm:col-span-2"
                             onDurationChange={(duration) => updateService(index, { duration })}
                             onFullDayChange={(isFullDay) => updateService(index, { isFullDay })}
-                            onUsesRangesChange={(usesRanges) =>
-                              updateService(index, {
-                                usesRanges,
-                                ...(usesRanges
-                                  ? {}
-                                  : { weeklyRanges: [], dateRanges: [], ranges: undefined }),
-                              })
-                            }
                           />
-                        </div>
-                        {service.isFullDay &&
-                          (service.usesRanges ??
-                            Boolean(
-                              service.ranges?.length ||
-                              service.weeklyRanges?.length ||
-                              service.dateRanges?.length,
-                            )) && (
-                            <ServiceRangesFields
+                          {service.isFullDay && (
+                            <ServiceRangesSelector
                               id={service.id}
+                              checked={
+                                service.usesRanges ??
+                                Boolean(
+                                  service.ranges?.length ||
+                                  service.weeklyRanges?.length ||
+                                  service.dateRanges?.length,
+                                )
+                              }
                               weeklyRanges={service.weeklyRanges ?? []}
                               dateRanges={service.dateRanges ?? []}
                               professional={form}
-                              onChange={(weeklyRanges, dateRanges) =>
+                              className="sm:col-span-2"
+                              onCheckedChange={(usesRanges) =>
+                                updateService(index, {
+                                  usesRanges,
+                                  ...(usesRanges
+                                    ? {}
+                                    : { weeklyRanges: [], dateRanges: [], ranges: undefined }),
+                                })
+                              }
+                              onRangesChange={(weeklyRanges, dateRanges) =>
                                 updateService(index, { weeklyRanges, dateRanges })
                               }
                             />
                           )}
+                        </div>
                       </div>
                     ))}
                     <Button
@@ -3406,6 +3402,83 @@ function getNextServiceRange(
   return undefined;
 }
 
+function ServiceRangesSelector({
+  id,
+  checked,
+  weeklyRanges,
+  dateRanges,
+  professional,
+  className,
+  onCheckedChange,
+  onRangesChange,
+}: {
+  id: string;
+  checked: boolean;
+  weeklyRanges: ProfessionalServiceWeeklyRanges[];
+  dateRanges: ProfessionalServiceDateRanges[];
+  professional: Partial<Professional>;
+  className?: string;
+  onCheckedChange: (checked: boolean) => void;
+  onRangesChange: (
+    weeklyRanges: ProfessionalServiceWeeklyRanges[],
+    dateRanges: ProfessionalServiceDateRanges[],
+  ) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  function toggleRanges(enabled: boolean) {
+    onCheckedChange(enabled);
+    if (enabled) {
+      setOpen(true);
+    } else {
+      setOpen(false);
+    }
+  }
+
+  return (
+    <div className={`flex min-w-0 items-center justify-between gap-3 ${className ?? ""}`}>
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id={`${id}-uses-ranges`}
+          checked={checked}
+          onCheckedChange={(value) => toggleRanges(value === true)}
+        />
+        <Label htmlFor={`${id}-uses-ranges`} className="cursor-pointer">
+          Seleccionar rangos
+        </Label>
+      </div>
+      {checked && (
+        <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+          Configurar
+        </Button>
+      )}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-4xl overflow-y-auto overscroll-contain p-4 sm:p-6">
+          <DialogHeader>
+            <DialogTitle>Seleccionar rangos del profesional</DialogTitle>
+            <DialogDescription>
+              Definí los rangos dentro del horario de cada día o excepción. Cada configuración
+              necesita al menos dos rangos y no pueden superponerse.
+            </DialogDescription>
+          </DialogHeader>
+          <ServiceRangesFields
+            id={id}
+            weeklyRanges={weeklyRanges}
+            dateRanges={dateRanges}
+            professional={professional}
+            onChange={onRangesChange}
+          />
+          <DialogFooter>
+            <Button type="button" onClick={() => setOpen(false)}>
+              Listo
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
 function ServiceRangesFields({
   id,
   weeklyRanges,
@@ -3469,7 +3542,7 @@ function ServiceRangesFields({
         </p>
       </div>
       {weekdaysWithSchedule.length > 0 && (
-        <div className="space-y-2">
+        <div className="grid gap-2 sm:grid-cols-2">
           {weekdaysWithSchedule.map((day) => {
             const configuration = weeklyRanges.find((entry) => entry.dayOfWeek === day.id);
             return (
@@ -3504,38 +3577,40 @@ function ServiceRangesFields({
       {datesWithSchedule.length > 0 && (
         <div className="space-y-2 border-t border-border pt-3">
           <p className="text-sm font-medium">Excepciones de horario</p>
-          {datesWithSchedule.map((schedule) => {
-            const configuration = dateRanges.find((entry) => entry.date === schedule.date);
-            return (
-              <section key={`${id}-date-${schedule.date}`} className="rounded-lg bg-muted/50 p-3">
-                <div className="flex items-start gap-2">
-                  <Checkbox
-                    id={`${id}-date-${schedule.date}`}
-                    checked={Boolean(configuration)}
-                    onCheckedChange={(checked) => setDateEnabled(schedule.date, checked === true)}
-                  />
-                  <div className="min-w-0">
-                    <Label htmlFor={`${id}-date-${schedule.date}`} className="cursor-pointer">
-                      {format(parseISO(`${schedule.date}T12:00:00`), "EEEE d 'de' MMMM", {
-                        locale: es,
-                      })}{" "}
-                      · {schedule.window.start} a {schedule.window.end}
-                    </Label>
-                    <p className="text-xs text-muted-foreground">Seleccionar rangos</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {datesWithSchedule.map((schedule) => {
+              const configuration = dateRanges.find((entry) => entry.date === schedule.date);
+              return (
+                <section key={`${id}-date-${schedule.date}`} className="rounded-lg bg-muted/50 p-3">
+                  <div className="flex items-start gap-2">
+                    <Checkbox
+                      id={`${id}-date-${schedule.date}`}
+                      checked={Boolean(configuration)}
+                      onCheckedChange={(checked) => setDateEnabled(schedule.date, checked === true)}
+                    />
+                    <div className="min-w-0">
+                      <Label htmlFor={`${id}-date-${schedule.date}`} className="cursor-pointer">
+                        {format(parseISO(`${schedule.date}T12:00:00`), "EEEE d 'de' MMMM", {
+                          locale: es,
+                        })}{" "}
+                        · {schedule.window.start} a {schedule.window.end}
+                      </Label>
+                      <p className="text-xs text-muted-foreground">Seleccionar rangos</p>
+                    </div>
                   </div>
-                </div>
-                {configuration && (
-                  <ServiceTimeRangeList
-                    id={`${id}-date-${schedule.date}`}
-                    ranges={configuration.ranges}
-                    minTime={schedule.window.start}
-                    maxTime={schedule.window.end}
-                    onChange={(ranges) => updateDateRanges(schedule.date, ranges)}
-                  />
-                )}
-              </section>
-            );
-          })}
+                  {configuration && (
+                    <ServiceTimeRangeList
+                      id={`${id}-date-${schedule.date}`}
+                      ranges={configuration.ranges}
+                      minTime={schedule.window.start}
+                      maxTime={schedule.window.end}
+                      onChange={(ranges) => updateDateRanges(schedule.date, ranges)}
+                    />
+                  )}
+                </section>
+              );
+            })}
+          </div>
         </div>
       )}
       {weekdaysWithSchedule.length === 0 && datesWithSchedule.length === 0 && (
@@ -3569,13 +3644,17 @@ function ServiceTimeRangeList({
   return (
     <div className="mt-3 space-y-2">
       {ranges.map((range, index) => (
-        <div key={`${id}-range-${index}`} className="flex items-center gap-2">
+        <div
+          key={`${id}-range-${index}`}
+          className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-2"
+        >
           <Input
             type="time"
             step="900"
             min={minTime}
             max={maxTime}
             value={range.start}
+            className="min-w-0"
             aria-label={`Inicio del rango ${index + 1}`}
             onChange={(event) => updateRange(index, { start: event.target.value })}
           />
@@ -3586,6 +3665,7 @@ function ServiceTimeRangeList({
             min={minTime}
             max={maxTime}
             value={range.end}
+            className="min-w-0"
             aria-label={`Fin del rango ${index + 1}`}
             onChange={(event) => updateRange(index, { end: event.target.value })}
           />
@@ -3593,6 +3673,7 @@ function ServiceTimeRangeList({
             type="button"
             size="icon"
             variant="ghost"
+            className="shrink-0"
             aria-label={`Quitar rango ${index + 1}`}
             onClick={() => onChange(ranges.filter((_, rangeIndex) => rangeIndex !== index))}
           >
@@ -3621,20 +3702,16 @@ function ServiceDurationFields({
   id,
   duration,
   isFullDay,
-  usesRanges,
   className,
   onDurationChange,
   onFullDayChange,
-  onUsesRangesChange,
 }: {
   id: string;
   duration: number;
   isFullDay: boolean;
-  usesRanges: boolean;
   className?: string;
   onDurationChange: (duration: number) => void;
   onFullDayChange: (isFullDay: boolean) => void;
-  onUsesRangesChange: (usesRanges: boolean) => void;
 }) {
   const [unit, setUnit] = useState<"minutes" | "hours">(
     duration > 0 && duration % 60 === 0 ? "hours" : "minutes",
@@ -3695,18 +3772,6 @@ function ServiceDurationFields({
           </Label>
         </div>
       </div>
-      {isFullDay && (
-        <div className="flex items-start gap-2 pl-6">
-          <Checkbox
-            id={`${id}-uses-ranges`}
-            checked={usesRanges}
-            onCheckedChange={(checked) => onUsesRangesChange(checked === true)}
-          />
-          <Label htmlFor={`${id}-uses-ranges`} className="cursor-pointer">
-            Seleccionar rangos
-          </Label>
-        </div>
-      )}
     </div>
   );
 }
