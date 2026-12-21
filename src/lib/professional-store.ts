@@ -12,6 +12,7 @@ export interface ProfessionalService {
   duration: number;
   price: number;
   isFullDay?: boolean;
+  usesRanges?: boolean;
   ranges?: ProfessionalServiceTimeRange[];
   weeklyRanges?: ProfessionalServiceWeeklyRanges[];
   dateRanges?: ProfessionalServiceDateRanges[];
@@ -30,6 +31,34 @@ export interface ProfessionalServiceWeeklyRanges {
 export interface ProfessionalServiceDateRanges {
   date: string;
   ranges: ProfessionalServiceTimeRange[];
+}
+
+export function getProfessionalServiceRangesError(
+  ranges: ProfessionalServiceTimeRange[],
+): string | null {
+  if (ranges.length < 2) return "Agregá al menos dos rangos o quitá el único rango configurado.";
+
+  const parsedRanges = ranges.map((range) => {
+    const startMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(range.start);
+    const endMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(range.end);
+    if (!startMatch || !endMatch) return null;
+
+    return {
+      start: Number(startMatch[1]) * 60 + Number(startMatch[2]),
+      end: Number(endMatch[1]) * 60 + Number(endMatch[2]),
+    };
+  });
+
+  if (parsedRanges.some((range) => !range || range.start >= range.end))
+    return "Cada rango debe tener una hora de inicio anterior a la hora de fin.";
+
+  const sortedRanges = parsedRanges
+    .filter((range): range is { start: number; end: number } => range !== null)
+    .sort((a, b) => a.start - b.start);
+  if (sortedRanges.some((range, index) => index > 0 && range.start < sortedRanges[index - 1].end))
+    return "Los rangos no pueden superponerse. Ajustá los horarios para que no se crucen.";
+
+  return null;
 }
 
 export interface ProfessionalScheduleDate {
@@ -157,7 +186,25 @@ export function getServiceRangesForDate(
   const dayWindow = getProfessionalDayWindow(professional, date);
   if (!dayWindow) return [];
 
-  const ranges = service.ranges?.length ? service.ranges : [dayWindow];
+  const usesRanges =
+    service.usesRanges ??
+    Boolean(service.ranges?.length || service.weeklyRanges?.length || service.dateRanges?.length);
+  const dateOverride = usesRanges
+    ? service.dateRanges?.find((entry) => entry.date === format(date, "yyyy-MM-dd"))
+    : undefined;
+  const weeklyOverride = usesRanges
+    ? service.weeklyRanges?.find((entry) => entry.dayOfWeek === getDay(date))
+    : undefined;
+  const legacyRanges =
+    usesRanges &&
+    service.ranges?.length &&
+    !service.weeklyRanges?.length &&
+    !service.dateRanges?.length
+      ? service.ranges
+      : undefined;
+  const configuredRanges = dateOverride?.ranges ?? weeklyOverride?.ranges ?? legacyRanges;
+  const ranges = configuredRanges ?? [dayWindow];
+  if (configuredRanges?.length && getProfessionalServiceRangesError(configuredRanges)) return [];
   const startOfDay = Number(dayWindow.start.slice(0, 2)) * 60 + Number(dayWindow.start.slice(3, 5));
   const endOfDay = Number(dayWindow.end.slice(0, 2)) * 60 + Number(dayWindow.end.slice(3, 5));
 
