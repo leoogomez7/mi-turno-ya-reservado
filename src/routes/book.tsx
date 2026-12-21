@@ -44,7 +44,10 @@ import {
 import { bookingStore, type Booking, type Customer } from "@/lib/booking-store";
 import {
   type Professional,
+  formatDuration,
   getAvailableSlotCapacities,
+  getServiceDurationForDate,
+  getServiceRangesForDate,
   getScheduleForDate,
   generateSlotsFromSchedule,
   isProfessionalAvailableOnDate,
@@ -957,9 +960,28 @@ export function BookPage() {
   const selectedServiceIds = serviceIds.filter((id) =>
     selectedServices.some((service) => service.id === id),
   );
-  const duration = selectedServices.reduce(
-    (total, service) => total + (selectedServiceIds.includes(service.id) ? service.duration : 0),
-    0,
+  const isFullDayBooking = selectedServices.some(
+    (service) => selectedServiceIds.includes(service.id) && service.isFullDay,
+  );
+  const fullDayServiceId = selectedServices.find(
+    (service) => selectedServiceIds.includes(service.id) && service.isFullDay,
+  )?.id;
+  const duration =
+    isFullDayBooking && date && selectedProfessional
+      ? getServiceDurationForDate(selectedProfessional, date, selectedServiceIds, time)
+      : isFullDayBooking
+        ? 0
+        : selectedServices.reduce(
+            (total, service) =>
+              total + (selectedServiceIds.includes(service.id) ? service.duration : 0),
+            0,
+          );
+  const serviceRanges = useMemo(
+    () =>
+      isFullDayBooking && date && selectedProfessional && fullDayServiceId
+        ? getServiceRangesForDate(selectedProfessional, date, fullDayServiceId)
+        : undefined,
+    [date, fullDayServiceId, isFullDayBooking, selectedProfessional],
   );
   const selectedServicePrices = selectedServices
     .filter((service) => selectedServiceIds.includes(service.id))
@@ -1095,7 +1117,11 @@ export function BookPage() {
   ]);
 
   async function claimSelectedSlot(slot = time) {
-    if (!date || !selectedProfessional || !selectedStoreCode || !slot || duration <= 0) {
+    const selectedDuration =
+      isFullDayBooking && date && selectedProfessional
+        ? getServiceDurationForDate(selectedProfessional, date, selectedServiceIds, slot)
+        : duration;
+    if (!date || !selectedProfessional || !selectedStoreCode || !slot || selectedDuration <= 0) {
       throw new Error("Volvé a elegir la fecha y el horario antes de confirmar.");
     }
     if (slotClaimInFlight.current) return;
@@ -1105,11 +1131,23 @@ export function BookPage() {
     const previousHold = slotHoldRef.current ?? readReservationSlotHold();
     const holdId = previousHold?.holdId ?? crypto.randomUUID();
     const dateKey = format(date, "yyyy-MM-dd");
-    const slotKey = reservationSlotKey(selectedStoreCode, barberId, dateKey, duration, slot);
+    const slotKey = reservationSlotKey(
+      selectedStoreCode,
+      barberId,
+      dateKey,
+      selectedDuration,
+      slot,
+    );
     try {
       await claimBookingSlot(
         selectedStoreCode,
-        { barberId, serviceIds: selectedServiceIds, date: dateKey, time: slot, duration },
+        {
+          barberId,
+          serviceIds: selectedServiceIds,
+          date: dateKey,
+          time: slot,
+          duration: selectedDuration,
+        },
         holdId,
       );
       slotHoldRef.current = {
@@ -1118,9 +1156,9 @@ export function BookPage() {
         barberId,
         date: dateKey,
         time: slot,
-        duration,
+        duration: selectedDuration,
       };
-      saveReservationSlotHold(holdId, selectedStoreCode, barberId, dateKey, slot, duration);
+      saveReservationSlotHold(holdId, selectedStoreCode, barberId, dateKey, slot, selectedDuration);
       setBlockedSlotKeys((current) => {
         const next = new Set(current);
         next.delete(slotKey);
@@ -1187,6 +1225,7 @@ export function BookPage() {
       reservationBookings,
       "",
       selectedStoreCode,
+      serviceRanges,
     );
     if (availableSlots.some((slot) => slot.time === time)) return;
 
@@ -1213,6 +1252,8 @@ export function BookPage() {
     selectedStore?.code,
     selectedStore?.name,
     selectedStoreCode,
+    isFullDayBooking,
+    serviceRanges,
     step,
     time,
   ]);
@@ -1996,6 +2037,8 @@ Observaciones: ${customer.notes || "Ninguna"}`;
               claimingSlotTime={claimingSlotTime}
               barberId={barberId}
               duration={duration}
+              isFullDayBooking={isFullDayBooking}
+              fullDayServiceId={fullDayServiceId}
               currentTime={currentTime}
             />
           )}
@@ -2567,8 +2610,18 @@ function StepServices({
   const professionalServices = professional?.services ?? [];
   const toggle = (id: string) =>
     onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+  const includesFullDayService = professionalServices.some(
+    (service) => value.includes(service.id) && service.isFullDay,
+  );
+  const includesRegularService = professionalServices.some(
+    (service) => value.includes(service.id) && !service.isFullDay,
+  );
+  const selectedFullDayServiceId = professionalServices.find(
+    (service) => value.includes(service.id) && service.isFullDay,
+  )?.id;
   const totalDur = professionalServices.reduce(
-    (total, service) => total + (value.includes(service.id) ? service.duration : 0),
+    (total, service) =>
+      total + (!includesFullDayService && value.includes(service.id) ? service.duration : 0),
     0,
   );
   const totalPrice = professionalServices.reduce(
@@ -2582,7 +2635,8 @@ function StepServices({
     <div>
       <SectionTitle icon={Star} title="Paso 3" subtitle="Servicios" />
       <p className="mb-4 text-sm text-muted-foreground">
-        Podés seleccionar varios. El tiempo se suma automáticamente.
+        Podés seleccionar varios servicios normales. Los servicios con rangos horarios se reservan
+        por separado.
       </p>
       {paymentAdjustment.mode !== "none" && paymentAdjustment.percent > 0 && (
         <p className="mb-4 rounded-lg border border-gold/30 bg-gold/5 px-3 py-2 text-sm text-gold">
@@ -2607,20 +2661,28 @@ function StepServices({
         ) : (
           professionalServices.map((s) => {
             const selected = value.includes(s.id);
+            const disabled =
+              !selected &&
+              ((includesFullDayService && s.id !== selectedFullDayServiceId) ||
+                (includesRegularService && s.isFullDay));
             const displayedPrice = adjustedServicePrice(s.price, paymentAdjustment);
             return (
               <button
                 type="button"
                 key={s.id}
                 onClick={() => toggle(s.id)}
+                disabled={disabled}
                 className={cn(
                   "flex items-center justify-between rounded-xl border px-4 py-3 text-left transition",
                   selected ? "border-gold bg-gold/5" : "border-border bg-card hover:border-gold/30",
+                  disabled && "cursor-not-allowed opacity-50",
                 )}
               >
                 <div>
                   <div className="font-medium">{s.name}</div>
-                  <div className="text-xs text-muted-foreground">{s.duration} min</div>
+                  <div className="text-xs text-muted-foreground">
+                    {s.isFullDay ? "Día completo · un turno por rango" : formatDuration(s.duration)}
+                  </div>
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-right">
@@ -2659,7 +2721,11 @@ function StepServices({
             <span className="text-muted-foreground">
               {value.length} servicio{value.length > 1 ? "s" : ""} ·{" "}
             </span>
-            <span className="font-medium">{totalDur} min</span>
+            <span className="font-medium">
+              {includesFullDayService
+                ? "Día completo · un turno por día"
+                : formatDuration(totalDur)}
+            </span>
           </div>
           <div className="font-display text-xl font-semibold text-gold">
             ${totalPrice.toLocaleString("es-AR")}
@@ -2678,6 +2744,8 @@ function StepDateTime({
   onSelectTime,
   barberId,
   duration,
+  isFullDayBooking,
+  fullDayServiceId,
   professional,
   bookings,
   slotHolds,
@@ -2697,6 +2765,8 @@ function StepDateTime({
   onSelectTime: (t: string) => void;
   barberId: string;
   duration: number;
+  isFullDayBooking: boolean;
+  fullDayServiceId?: string;
   professional?: Professional;
   bookings: Booking[];
   slotHolds: BookingSlotHold[];
@@ -2718,27 +2788,55 @@ function StepDateTime({
     .sort((a, b) => a.parsed.getTime() - b.parsed.getTime());
   const hasWeeklySchedule = (professional?.weeklySchedule?.length ?? 0) > 0;
   const hasSpecificSchedule = (professional?.scheduleDates?.length ?? 0) > 0;
+  const hasFullDayWindow = (day: Date) =>
+    Boolean(
+      professional &&
+      fullDayServiceId &&
+      getServiceRangesForDate(professional, day, fullDayServiceId).length > 0,
+    );
   const days = hasWeeklySchedule
     ? Array.from({ length: 60 }, (_, i) => addDays(today, i)).filter(
-        (day) => professional && isProfessionalAvailableOnDate(professional, day),
+        (day) =>
+          professional &&
+          (isFullDayBooking
+            ? hasFullDayWindow(day)
+            : isProfessionalAvailableOnDate(professional, day)),
       )
     : hasSpecificSchedule
-      ? (scheduledDates?.map((entry) => entry.parsed) ?? [])
+      ? (scheduledDates
+          ?.map((entry) => entry.parsed)
+          .filter((day) => !isFullDayBooking || hasFullDayWindow(day)) ?? [])
       : professional?.availableSlots.length
-        ? Array.from({ length: 21 }, (_, i) => addDays(today, i))
+        ? Array.from({ length: 21 }, (_, i) => addDays(today, i)).filter(
+            (day) => !isFullDayBooking || hasFullDayWindow(day),
+          )
         : [];
   const professionalSlots = professional?.availableSlots ?? [];
   const dateKey = date ? format(date, "yyyy-MM-dd") : "";
   const slotsNeeded = Math.max(1, Math.ceil(duration / 15));
   const scheduleDay = date && professional ? getScheduleForDate(professional, date) : undefined;
-  const slotCapacity = professional?.fullDayBooking ? 1 : (scheduleDay?.capacity ?? 1);
-  const slots = scheduleDay
-    ? scheduleDay.closed
-      ? []
-      : generateSlotsFromSchedule(scheduleDay, professional?.slotIntervalMinutes)
-    : professionalSlots;
+  const serviceRanges =
+    date && professional && isFullDayBooking && fullDayServiceId
+      ? getServiceRangesForDate(professional, date, fullDayServiceId)
+      : [];
+  function durationForSlot(slot: string) {
+    const range = serviceRanges.find((item) => item.start === slot);
+    if (!range) return duration;
+    const start = Number(range.start.slice(0, 2)) * 60 + Number(range.start.slice(3, 5));
+    const end = Number(range.end.slice(0, 2)) * 60 + Number(range.end.slice(3, 5));
+    return end - start;
+  }
+  const slotCapacity = isFullDayBooking ? 1 : (scheduleDay?.capacity ?? 1);
+  const slots = isFullDayBooking
+    ? serviceRanges.map((range) => range.start)
+    : scheduleDay
+      ? scheduleDay.closed
+        ? []
+        : generateSlotsFromSchedule(scheduleDay)
+      : professionalSlots;
 
   function fitsSelectedDuration(slot: string): boolean {
+    if (isFullDayBooking) return durationForSlot(slot) > 0;
     const [h, m] = slot.split(":").map(Number);
     const start = h * 60 + m;
     if (scheduleDay) {
@@ -2764,7 +2862,8 @@ function StepDateTime({
     if (!date) return 0;
     const [hours, minutes] = slot.split(":").map(Number);
     const start = hours * 60 + minutes;
-    const end = start + duration;
+    const slotDuration = durationForSlot(slot);
+    const end = start + slotDuration;
     const overlappingBookings = bookings.filter((booking) => {
       if (
         booking.date !== dateKey ||
@@ -2788,24 +2887,6 @@ function StepDateTime({
       const holdStart = holdHours * 60 + holdMinutes;
       return start < holdStart + hold.duration && holdStart < end;
     });
-    if (
-      professional?.fullDayBooking &&
-      (bookings.some(
-        (booking) =>
-          booking.date === dateKey &&
-          booking.barberId === barberId &&
-          booking.status !== "cancelled",
-      ) ||
-        slotHolds.some(
-          (hold) =>
-            hold.holdId !== ownHoldId &&
-            hold.date === dateKey &&
-            hold.barberId === barberId &&
-            hold.expiresAt > Date.now(),
-        ))
-    ) {
-      return 0;
-    }
     let maximumOverlapping = 0;
     for (let minute = start; minute < end; minute += 15) {
       const overlappingBookingsAtMinute = overlappingBookings.filter((booking) => {
@@ -2829,7 +2910,9 @@ function StepDateTime({
   function isSlotAvailable(slot: string): boolean {
     return (
       slotHoldsReady &&
-      !blockedSlots.has(reservationSlotKey(storeCode, barberId, dateKey, duration, slot)) &&
+      !blockedSlots.has(
+        reservationSlotKey(storeCode, barberId, dateKey, durationForSlot(slot), slot),
+      ) &&
       !isSlotPast(slot) &&
       fitsSelectedDuration(slot) &&
       remainingForSlot(slot) > 0
@@ -2850,9 +2933,11 @@ function StepDateTime({
       <div className="gold-scrollbar -mx-1 flex gap-2 overflow-x-auto pb-3">
         {days.map((d) => {
           const scheduleForDay = professional ? getScheduleForDate(professional, d) : undefined;
-          const closed = scheduleForDay
-            ? scheduleForDay.closed || generateSlotsFromSchedule(scheduleForDay).length === 0
-            : (hasSpecificSchedule && !hasWeeklySchedule) || professionalSlots.length === 0;
+          const closed = isFullDayBooking
+            ? !hasFullDayWindow(d)
+            : scheduleForDay
+              ? scheduleForDay.closed || generateSlotsFromSchedule(scheduleForDay).length === 0
+              : (hasSpecificSchedule && !hasWeeklySchedule) || professionalSlots.length === 0;
           const selected = date && isSameDay(d, date);
           const past = isBefore(d, today);
           const disabled = closed || past;
@@ -2883,7 +2968,11 @@ function StepDateTime({
       <Label className="mb-3 mt-6 block text-xs uppercase tracking-wider text-muted-foreground">
         Horario{" "}
         {date && (
-          <span className="ml-2 normal-case text-muted-foreground/70">({duration} min)</span>
+          <span className="ml-2 normal-case text-muted-foreground/70">
+            {isFullDayBooking
+              ? `(${serviceRanges.length} rangos · una reserva por rango)`
+              : `(${formatDuration(duration)})`}
+          </span>
         )}
       </Label>
       {date && slotHoldsReady && slotHoldsError && (
@@ -2914,8 +3003,8 @@ function StepDateTime({
         </p>
       ) : !hasDurationFit ? (
         <p className="text-sm text-muted-foreground">
-          Se sobrepasa el turno: la duración seleccionada ({duration} min) no entra en el horario de
-          esta fecha. Elegí un horario anterior o un servicio de menor duración.
+          Se sobrepasa el turno: la duración seleccionada ({formatDuration(duration)}) no entra en
+          el horario de esta fecha. Elegí un horario anterior o un servicio de menor duración.
         </p>
       ) : (
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-6">
@@ -2925,6 +3014,7 @@ function StepDateTime({
             const avail = isSlotAvailable(s);
             const remaining = remainingForSlot(s);
             const selected = claimingSlot ? claimingSlotTime === s : time === s;
+            const range = serviceRanges.find((item) => item.start === s);
             return (
               <button
                 type="button"
@@ -2939,7 +3029,7 @@ function StepDateTime({
                   !avail && "cursor-not-allowed opacity-25 line-through hover:border-border",
                 )}
               >
-                <span>{s}</span>
+                <span>{range ? `${range.start}–${range.end}` : s}</span>
                 <span className="text-[10px] font-normal opacity-75">
                   {slotPast
                     ? "Fuera de horario"
@@ -2948,11 +3038,19 @@ function StepDateTime({
                       : claimingSlotTime === s
                         ? "Reservando..."
                         : blockedSlots.has(
-                              reservationSlotKey(storeCode, barberId, dateKey, duration, s),
+                              reservationSlotKey(
+                                storeCode,
+                                barberId,
+                                dateKey,
+                                durationForSlot(s),
+                                s,
+                              ),
                             )
                           ? "Ocupado"
                           : avail
-                            ? `${remaining} disponible${remaining === 1 ? "" : "s"}`
+                            ? isFullDayBooking
+                              ? "Un turno en este rango"
+                              : `${remaining} disponible${remaining === 1 ? "" : "s"}`
                             : "Completo"}
                 </span>
               </button>
@@ -3029,6 +3127,9 @@ function StepConfirm({
     .map((id) => professional?.services.find((service) => service.id === id)?.name)
     .filter(Boolean)
     .join(", ");
+  const isFullDayReservation = serviceIds.some(
+    (id) => professional?.services.find((service) => service.id === id)?.isFullDay,
+  );
   return (
     <div>
       <SectionTitle icon={Check} title="Paso 5" subtitle="Resumen de tu turno" />
@@ -3087,7 +3188,15 @@ function StepConfirm({
         <Row label="Fecha" value={format(date, "EEEE d 'de' MMMM, yyyy", { locale: es })} />
         <Row label="Horario" value={time} />
         <Row label="Método de pago" value={paymentMethodLabel(customer.paymentMethod)} />
-        <Row label="Duración" value={`${duration} min`} icon={Clock} />
+        <Row
+          label="Duración"
+          value={
+            isFullDayReservation
+              ? `Día completo (${formatDuration(duration)})`
+              : formatDuration(duration)
+          }
+          icon={Clock}
+        />
         {customer.notes && <Row label="Observaciones" value={customer.notes} />}
       </div>
       <div className="mt-5 space-y-3 rounded-xl border border-border bg-background/50 p-4">

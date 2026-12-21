@@ -24,6 +24,15 @@ export type PublicStoreLandingData = {
       name: string;
       duration: number;
       price: number;
+      isFullDay: boolean;
+      weeklyRanges?: Array<{
+        dayOfWeek: number;
+        ranges: Array<{ start: string; end: string }>;
+      }>;
+      dateRanges?: Array<{
+        date: string;
+        ranges: Array<{ start: string; end: string }>;
+      }>;
     }>;
   }>;
 };

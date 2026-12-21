@@ -16,7 +16,7 @@ import { es } from "date-fns/locale";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { bookingStore, getBarber, type Booking } from "@/lib/booking-store";
-import { getProfessionalServiceList } from "@/lib/professional-store";
+import { formatDuration, getProfessionalServiceList } from "@/lib/professional-store";
 import { getAvailableStores, type Store } from "@/lib/cloud-sync";
 import { noIndexMeta } from "@/lib/seo";
 
@@ -63,11 +63,12 @@ function SuccessPage() {
   const store = stores.find((item) => item.code === booking.storeCode);
   const storeAddress = store?.settings.address ?? "";
   const date = new Date(booking.date + "T" + booking.time);
-  const services = booking.serviceIds
-    .map(
-      (sid) =>
-        getProfessionalServiceList(booking.barberId).find((service) => service.id === sid)?.name,
-    )
+  const selectedServices = getProfessionalServiceList(booking.barberId).filter((service) =>
+    booking.serviceIds.includes(service.id),
+  );
+  const isFullDayBooking = selectedServices.some((service) => service.isFullDay);
+  const services = selectedServices
+    .map((service) => service.name)
     .filter(Boolean)
     .join(", ");
 
@@ -123,7 +124,15 @@ function SuccessPage() {
               label="Fecha"
               value={format(date, "EEEE d 'de' MMMM, yyyy", { locale: es })}
             />
-            <Row icon={Clock} label="Hora" value={`${booking.time} (${booking.duration} min)`} />
+            <Row
+              icon={Clock}
+              label="Hora"
+              value={
+                isFullDayBooking
+                  ? `Día completo · ${booking.time}`
+                  : `${booking.time} (${formatDuration(booking.duration)})`
+              }
+            />
             <Row icon={MapPin} label="Lugar" value={storeAddress || "Dirección no configurada"} />
           </div>
 

@@ -49,7 +49,10 @@ import {
   type Booking,
 } from "@/lib/booking-store";
 import {
+  formatDuration,
   getAvailableSlotCapacities,
+  getServiceRangesForDate,
+  getServiceDurationForDate,
   isProfessionalAvailableOnDate,
   type Professional,
 } from "@/lib/professional-store";
@@ -170,13 +173,22 @@ function MyBookingsPage() {
   const editingServices = editedServiceIds
     .map((id) => editingProfessional?.services.find((service) => service.id === id))
     .filter((service) => service !== undefined);
-  const editingDuration = editingServices.reduce((total, service) => total + service.duration, 0);
+  const editingIsFullDayBooking = editingServices.some((service) => service.isFullDay);
+  const editingDate = editedDate ? parseISO(`${editedDate}T12:00:00`) : null;
+  const editingDuration =
+    editingProfessional && editingDate && !Number.isNaN(editingDate.getTime())
+      ? getServiceDurationForDate(editingProfessional, editingDate, editedServiceIds, editedTime)
+      : 0;
+  const editingServiceRanges =
+    editingIsFullDayBooking && editingProfessional && editingDate
+      ? getServiceRangesForDate(editingProfessional, editingDate, editedServiceIds[0] ?? "")
+      : undefined;
   const editingTotalPrice = editingServices.reduce((total, service) => total + service.price, 0);
   const availableEditSlots = useMemo(() => {
     if (
       !editingProfessional ||
       editingServices.length !== editedServiceIds.length ||
-      !editingDuration ||
+      (!editingIsFullDayBooking && !editingDuration) ||
       !editedDate
     )
       return [];
@@ -191,6 +203,7 @@ function MyBookingsPage() {
       occupiedSlots,
       editingBooking?.id ?? "",
       editingBooking?.storeCode,
+      editingServiceRanges,
     );
     if (editedDate !== today) return slots;
     const currentClock = format(currentTime, "HH:mm");
@@ -201,7 +214,9 @@ function MyBookingsPage() {
     editedServiceIds,
     editingBooking,
     editingProfessional,
+    editingServiceRanges,
     editingServices,
+    editingIsFullDayBooking,
     occupiedSlots,
     currentTime,
   ]);
@@ -861,6 +876,9 @@ function MyBookingsPage() {
                   .map((id) => professional?.services.find((service) => service.id === id)?.name)
                   .filter(Boolean)
                   .join(", ");
+                const isFullDayBooking = booking.serviceIds.some(
+                  (id) => professional?.services.find((service) => service.id === id)?.isFullDay,
+                );
                 const appointmentDate = parseISO(`${booking.date}T${booking.time}`);
                 const statusLabel =
                   booking.status === "completed"
@@ -950,7 +968,8 @@ function MyBookingsPage() {
                       <div className="min-w-0 text-center xl:col-start-2 xl:row-start-1 xl:text-left">
                         <div className="font-medium">{professional?.name ?? "Profesional"}</div>
                         <div className="text-sm text-muted-foreground">
-                          {serviceNames || "Servicio"} · {booking.duration} min
+                          {serviceNames || "Servicio"} ·{" "}
+                          {isFullDayBooking ? "Día completo" : formatDuration(booking.duration)}
                         </div>
                         <button
                           type="button"
@@ -1242,8 +1261,9 @@ function MyBookingsPage() {
                         )
                         .map((service) => (
                           <SelectItem key={service.id} value={service.id}>
-                            {service.name} · {service.duration} min · $
-                            {service.price.toLocaleString("es-AR")}
+                            {service.name} ·{" "}
+                            {service.isFullDay ? "Día completo" : formatDuration(service.duration)}{" "}
+                            · ${service.price.toLocaleString("es-AR")}
                           </SelectItem>
                         ))}
                     </SelectContent>

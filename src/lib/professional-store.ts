@@ -11,6 +11,24 @@ export interface ProfessionalService {
   name: string;
   duration: number;
   price: number;
+  isFullDay?: boolean;
+  weeklyRanges?: ProfessionalServiceWeeklyRanges[];
+  dateRanges?: ProfessionalServiceDateRanges[];
+}
+
+export interface ProfessionalServiceTimeRange {
+  start: string;
+  end: string;
+}
+
+export interface ProfessionalServiceWeeklyRanges {
+  dayOfWeek: number;
+  ranges: ProfessionalServiceTimeRange[];
+}
+
+export interface ProfessionalServiceDateRanges {
+  date: string;
+  ranges: ProfessionalServiceTimeRange[];
 }
 
 export interface ProfessionalScheduleDate {
@@ -52,11 +70,7 @@ export function hasScheduleConfiguration(professional: Professional) {
 
 export function isProfessionalAvailableOnDate(professional: Professional, date: Date) {
   const schedule = getScheduleForDate(professional, date);
-  if (schedule)
-    return (
-      !schedule.closed &&
-      generateSlotsFromSchedule(schedule, professional.slotIntervalMinutes).length > 0
-    );
+  if (schedule) return !schedule.closed && generateSlotsFromSchedule(schedule).length > 0;
   if (hasScheduleConfiguration(professional)) return false;
   return professional.availableSlots.length > 0;
 }
@@ -72,18 +86,13 @@ export function getUpcomingScheduleDates(professional: Professional) {
     .sort((a, b) => a.parsed.getTime() - b.parsed.getTime());
 }
 
-export function generateSlotsFromSchedule(
-  scheduleDay: ProfessionalScheduleDate,
-  slotIntervalMinutes = 15,
-) {
+export function generateSlotsFromSchedule(scheduleDay: ProfessionalScheduleDate) {
   const startMatch = scheduleDay.start.match(/^(\d{2}):(\d{2})$/);
   const endMatch = scheduleDay.end.match(/^(\d{2}):(\d{2})$/);
   if (!startMatch || !endMatch) return [];
 
   let current = Number(startMatch[1]) * 60 + Number(startMatch[2]);
   const end = Number(endMatch[1]) * 60 + Number(endMatch[2]);
-  const interval =
-    Number.isInteger(slotIntervalMinutes) && slotIntervalMinutes > 0 ? slotIntervalMinutes : 15;
   if (current >= end) return [];
 
   const slots: string[] = [];
@@ -91,7 +100,7 @@ export function generateSlotsFromSchedule(
     slots.push(
       `${String(Math.floor(current / 60)).padStart(2, "0")}:${String(current % 60).padStart(2, "0")}`,
     );
-    current += interval;
+    current += 15;
   }
   return slots;
 }
@@ -99,11 +108,98 @@ export function generateSlotsFromSchedule(
 export function getAvailableSlotsForDate(professional: Professional, date: Date) {
   const scheduleDay = getScheduleForDate(professional, date);
   if (scheduleDay) {
-    return scheduleDay.closed
-      ? []
-      : generateSlotsFromSchedule(scheduleDay, professional.slotIntervalMinutes);
+    return scheduleDay.closed ? [] : generateSlotsFromSchedule(scheduleDay);
   }
   return professional.availableSlots;
+}
+
+export function getProfessionalDayWindow(professional: Professional, date: Date) {
+  const schedule = getScheduleForDate(professional, date);
+  if (schedule) {
+    if (schedule.closed) return undefined;
+    const startMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(schedule.start);
+    const endMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(schedule.end);
+    if (!startMatch || !endMatch) return undefined;
+    const startMinute = Number(startMatch[1]) * 60 + Number(startMatch[2]);
+    const endMinute = Number(endMatch[1]) * 60 + Number(endMatch[2]);
+    if (endMinute <= startMinute) return undefined;
+    return { start: schedule.start, end: schedule.end, duration: endMinute - startMinute };
+  }
+
+  if (hasScheduleConfiguration(professional)) return undefined;
+  const sortedSlots = professional.availableSlots
+    .filter((slot) => /^([01]\d|2[0-3]):([0-5]\d)$/.test(slot))
+    .slice()
+    .sort();
+  if (sortedSlots.length === 0) return undefined;
+  const start = sortedSlots[0];
+  const [lastHours, lastMinutes] = sortedSlots[sortedSlots.length - 1].split(":").map(Number);
+  const [startHours, startMinutes] = start.split(":").map(Number);
+  const startMinute = startHours * 60 + startMinutes;
+  const endMinute = lastHours * 60 + lastMinutes + 15;
+  if (endMinute <= startMinute || endMinute > 24 * 60) return undefined;
+  return {
+    start,
+    end: `${String(Math.floor(endMinute / 60)).padStart(2, "0")}:${String(endMinute % 60).padStart(2, "0")}`,
+    duration: endMinute - startMinute,
+  };
+}
+
+export function getServiceRangesForDate(
+  professional: Professional,
+  date: Date,
+  serviceId: string,
+): ProfessionalServiceTimeRange[] {
+  const service = professional.services.find((item) => item.id === serviceId);
+  if (!service?.isFullDay) return [];
+
+  const dateKey = format(date, "yyyy-MM-dd");
+  const dateOverride = service.dateRanges?.find((entry) => entry.date === dateKey);
+  const weeklyOverride = service.weeklyRanges?.find((entry) => entry.dayOfWeek === getDay(date));
+  const dayWindow = getProfessionalDayWindow(professional, date);
+  if (!dayWindow) return [];
+
+  const ranges = dateOverride?.ranges ?? weeklyOverride?.ranges ?? [dayWindow];
+  const startOfDay = Number(dayWindow.start.slice(0, 2)) * 60 + Number(dayWindow.start.slice(3, 5));
+  const endOfDay = Number(dayWindow.end.slice(0, 2)) * 60 + Number(dayWindow.end.slice(3, 5));
+
+  return ranges.filter((range) => {
+    const startMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(range.start);
+    const endMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(range.end);
+    if (!startMatch || !endMatch) return false;
+    const start = Number(startMatch[1]) * 60 + Number(startMatch[2]);
+    const end = Number(endMatch[1]) * 60 + Number(endMatch[2]);
+    return start >= startOfDay && end <= endOfDay && start < end;
+  });
+}
+
+export function getServiceDurationForDate(
+  professional: Professional,
+  date: Date,
+  serviceIds: string[],
+  time = "",
+) {
+  const services = professional.services.filter((service) => serviceIds.includes(service.id));
+  const fullDayService = services.find((service) => service.isFullDay);
+  if (fullDayService) {
+    if (services.length !== 1) return 0;
+    const range = getServiceRangesForDate(professional, date, fullDayService.id).find(
+      (item) => item.start === time,
+    );
+    if (!range) return 0;
+    const start = Number(range.start.slice(0, 2)) * 60 + Number(range.start.slice(3, 5));
+    const end = Number(range.end.slice(0, 2)) * 60 + Number(range.end.slice(3, 5));
+    return end - start;
+  }
+  return services.reduce((total, service) => total + service.duration, 0);
+}
+
+export function formatDuration(duration: number) {
+  const hours = Math.floor(duration / 60);
+  const minutes = duration % 60;
+  if (hours > 0 && minutes > 0) return `${hours} h ${minutes} min`;
+  if (hours > 0) return `${hours} h`;
+  return `${minutes} min`;
 }
 
 export function getAvailableSlotCapacities(
@@ -118,11 +214,13 @@ export function getAvailableSlotCapacities(
   >,
   excludedBookingId: string,
   storeCode?: string,
+  serviceRanges?: ProfessionalServiceTimeRange[],
 ) {
-  if (duration <= 0) return [];
-  const dateSlots = getAvailableSlotsForDate(professional, date);
   const schedule = getScheduleForDate(professional, date);
-  const capacity = professional.fullDayBooking ? 1 : (schedule?.capacity ?? 1);
+  const dateSlots = serviceRanges
+    ? serviceRanges.map((range) => range.start)
+    : getAvailableSlotsForDate(professional, date);
+  const capacity = serviceRanges ? 1 : (schedule?.capacity ?? 1);
   const targetDate = format(date, "yyyy-MM-dd");
   const relevantBookings = bookings.filter(
     (booking) =>
@@ -132,20 +230,26 @@ export function getAvailableSlotCapacities(
       (!storeCode || booking.storeCode === storeCode) &&
       booking.status !== "cancelled",
   );
-  if (professional.fullDayBooking && relevantBookings.length > 0) return [];
   const scheduleEnd = schedule
     ? Number(schedule.end.slice(0, 2)) * 60 + Number(schedule.end.slice(3, 5))
     : null;
 
   return dateSlots.flatMap((time) => {
+    const serviceRange = serviceRanges?.find((range) => range.start === time);
+    const slotDuration = serviceRange
+      ? Number(serviceRange.end.slice(0, 2)) * 60 +
+        Number(serviceRange.end.slice(3, 5)) -
+        (Number(serviceRange.start.slice(0, 2)) * 60 + Number(serviceRange.start.slice(3, 5)))
+      : duration;
+    if (slotDuration <= 0) return [];
     const [hours, minutes] = time.split(":").map(Number);
     const start = hours * 60 + minutes;
-    const end = start + duration;
+    const end = start + slotDuration;
     if (scheduleEnd !== null && end > scheduleEnd) return [];
     let available = capacity;
     for (let minute = start; minute < end; minute += 15) {
       const segment = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
-      if (!schedule && !dateSlots.includes(segment)) return [];
+      if (!schedule && !serviceRanges && !dateSlots.includes(segment)) return [];
       const overlapping = relevantBookings.filter((booking) => {
         const [bookingHours, bookingMinutes] = booking.time.split(":").map(Number);
         const bookingStart = bookingHours * 60 + bookingMinutes;
@@ -178,8 +282,6 @@ export interface Professional {
   services: ProfessionalService[];
   scheduleDates?: ProfessionalScheduleDate[];
   weeklySchedule?: ProfessionalWeeklySchedule[];
-  slotIntervalMinutes?: number;
-  fullDayBooking?: boolean;
   isTest?: boolean;
 }
 

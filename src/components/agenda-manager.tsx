@@ -62,8 +62,11 @@ import {
   restoreArchivedBookings,
 } from "@/lib/cloud-sync";
 import {
+  formatDuration,
   getAvailableSlotCapacities,
   getProfessionalService,
+  getServiceRangesForDate,
+  getServiceDurationForDate,
   isProfessionalAvailableOnDate,
   professionalStore,
 } from "@/lib/professional-store";
@@ -183,14 +186,23 @@ export function AgendaManager() {
   const editedServices = editedServiceIds
     .map((id) => editedProfessional?.services.find((service) => service.id === id))
     .filter((service) => service !== undefined);
-  const editedDuration = editedServices.reduce((total, service) => total + service.duration, 0);
+  const editedIsFullDayBooking = editedServices.some((service) => service.isFullDay);
+  const editedDateValue = editedDate ? parseISO(`${editedDate}T12:00:00`) : null;
+  const editedDuration =
+    editedProfessional && editedDateValue && !Number.isNaN(editedDateValue.getTime())
+      ? getServiceDurationForDate(editedProfessional, editedDateValue, editedServiceIds, editedTime)
+      : 0;
+  const editedServiceRanges =
+    editedIsFullDayBooking && editedProfessional && editedDateValue
+      ? getServiceRangesForDate(editedProfessional, editedDateValue, editedServiceIds[0] ?? "")
+      : undefined;
   const editedTotalPrice = editedServices.reduce((total, service) => total + service.price, 0);
   const availableSlots = useMemo(() => {
     if (
       !editedProfessional ||
       !editedDate ||
       editedServices.length !== editedServiceIds.length ||
-      !editedDuration
+      (!editedIsFullDayBooking && !editedDuration)
     )
       return [];
     const date = parseISO(`${editedDate}T12:00:00`);
@@ -202,6 +214,7 @@ export function AgendaManager() {
       bookings,
       selectedBooking?.id ?? "",
       editedProfessional.storeCode,
+      editedServiceRanges,
     );
     const currentDate = format(new Date(currentTime), "yyyy-MM-dd");
     if (editedDate !== currentDate) return slots;
@@ -211,8 +224,10 @@ export function AgendaManager() {
     bookings,
     editedDate,
     editedDuration,
+    editedIsFullDayBooking,
     editedProfessional,
     editedServiceIds,
+    editedServiceRanges,
     editedServices,
     selectedBooking,
     currentTime,
@@ -276,7 +291,12 @@ export function AgendaManager() {
       await bookingStore.update(selectedBooking.id, {
         barberId: professional.id,
         serviceIds: validServices.map((service) => service.id),
-        duration: validServices.reduce((total, service) => total + service.duration, 0),
+        duration: getServiceDurationForDate(
+          professional,
+          parseISO(`${editedDate}T12:00:00`),
+          validServices.map((service) => service.id),
+          editedTime,
+        ),
         totalPrice: validServices.reduce((total, service) => total + service.price, 0),
         date: editedDate,
         time: editedTime,
@@ -668,6 +688,9 @@ export function AgendaManager() {
                   .map((id) => getProfessionalService(booking.barberId, id)?.name)
                   .filter(Boolean)
                   .join(", ");
+                const isFullDayBooking = booking.serviceIds.some(
+                  (id) => professional?.services.find((service) => service.id === id)?.isFullDay,
+                );
                 const date = parseISO(`${booking.date}T${booking.time}`);
                 const paymentMethodLabel =
                   booking.customer.paymentMethod === "efectivo"
@@ -726,7 +749,8 @@ export function AgendaManager() {
                             {professional?.specialty ? ` · ${professional.specialty}` : ""}
                           </div>
                           <div className="text-sm text-muted-foreground">
-                            {services || "Servicio"} · {booking.duration} min
+                            {services || "Servicio"} ·{" "}
+                            {isFullDayBooking ? "Día completo" : formatDuration(booking.duration)}
                           </div>
                         </div>
                       </div>
@@ -767,7 +791,8 @@ export function AgendaManager() {
                           {professional?.specialty ? ` · ${professional.specialty}` : ""}
                         </div>
                         <div className="text-sm text-muted-foreground">
-                          {services || "Servicio"} · {booking.duration} min
+                          {services || "Servicio"} ·{" "}
+                          {isFullDayBooking ? "Día completo" : formatDuration(booking.duration)}
                         </div>
                         <div className="mt-1 text-xs text-muted-foreground">
                           <span className="block wrap-break-word font-medium text-foreground">
@@ -1412,8 +1437,11 @@ export function AgendaManager() {
                               )
                               .map((service) => (
                                 <SelectItem key={service.id} value={service.id}>
-                                  {service.name} · {service.duration} min · $
-                                  {service.price.toLocaleString("es-AR")}
+                                  {service.name} ·{" "}
+                                  {service.isFullDay
+                                    ? "Día completo"
+                                    : formatDuration(service.duration)}{" "}
+                                  · ${service.price.toLocaleString("es-AR")}
                                 </SelectItem>
                               ))}
                           </SelectContent>

@@ -7,7 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { Check, Clock3, Copy, ImagePlus, Plus, QrCode, Trash2, X } from "lucide-react";
-import { format, getDay, startOfToday } from "date-fns";
+import { format, getDay, parseISO, startOfToday } from "date-fns";
 import { es } from "date-fns/locale";
 import { QRCodeCanvas } from "qrcode.react";
 import { SiteHeader } from "@/components/site-header";
@@ -35,9 +35,13 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "sonner";
 import {
+  getProfessionalDayWindow,
   professionalStore,
   type Professional,
   type ProfessionalService,
+  type ProfessionalServiceDateRanges,
+  type ProfessionalServiceTimeRange,
+  type ProfessionalServiceWeeklyRanges,
 } from "@/lib/professional-store";
 import { AuthRequired } from "@/components/auth-required";
 import { useAppAuth } from "@/lib/auth-context";
@@ -70,8 +74,6 @@ const defaultFormState: Partial<Professional> = {
   services: [],
   scheduleDates: [],
   weeklySchedule: [],
-  slotIntervalMinutes: 15,
-  fullDayBooking: false,
 };
 
 const WEEKDAYS = [
@@ -342,11 +344,6 @@ export function ProfessionalsManager() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [savingProfessional, setSavingProfessional] = useState(false);
-  const [slotConfigProfessionalId, setSlotConfigProfessionalId] = useState("");
-  const [slotIntervalAmount, setSlotIntervalAmount] = useState("15");
-  const [slotIntervalUnit, setSlotIntervalUnit] = useState<"minutes" | "hours">("minutes");
-  const [fullDayBooking, setFullDayBooking] = useState(false);
-  const [savingSlotConfig, setSavingSlotConfig] = useState(false);
   const [deletingProfessionalId, setDeletingProfessionalId] = useState<string | null>(null);
   const [form, setForm] = useState<Partial<Professional>>(defaultFormState);
   const [storeName, setStoreName] = useState(
@@ -431,31 +428,6 @@ export function ProfessionalsManager() {
     window.addEventListener("professionals:changed", load);
     return () => window.removeEventListener("professionals:changed", load);
   }, []);
-
-  const configurableProfessionals = useMemo(
-    () => professionals.filter((professional) => !professional.isTest),
-    [professionals],
-  );
-  const slotConfigProfessional =
-    configurableProfessionals.find(
-      (professional) => professional.id === slotConfigProfessionalId,
-    ) ??
-    configurableProfessionals[0] ??
-    null;
-
-  useEffect(() => {
-    if (!slotConfigProfessional) {
-      setSlotConfigProfessionalId("");
-      return;
-    }
-    if (slotConfigProfessionalId !== slotConfigProfessional.id)
-      setSlotConfigProfessionalId(slotConfigProfessional.id);
-    const intervalMinutes = slotConfigProfessional.slotIntervalMinutes ?? 15;
-    const useHours = intervalMinutes >= 60 && intervalMinutes % 60 === 0;
-    setSlotIntervalUnit(useHours ? "hours" : "minutes");
-    setSlotIntervalAmount(String(useHours ? intervalMinutes / 60 : intervalMinutes));
-    setFullDayBooking(slotConfigProfessional.fullDayBooking ?? false);
-  }, [slotConfigProfessional, slotConfigProfessionalId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -944,8 +916,6 @@ export function ProfessionalsManager() {
         services: selectedProfessional.services,
         scheduleDates: selectedProfessional.scheduleDates ?? [],
         weeklySchedule: selectedProfessional.weeklySchedule ?? [],
-        slotIntervalMinutes: selectedProfessional.slotIntervalMinutes ?? 15,
-        fullDayBooking: selectedProfessional.fullDayBooking ?? false,
       });
     } else {
       setForm(defaultFormState);
@@ -973,13 +943,19 @@ export function ProfessionalsManager() {
 
   function openNewServiceDialog() {
     setEditingServiceId(null);
-    setServiceDraft({ id: crypto.randomUUID(), name: "", duration: 0, price: 0 });
+    setServiceDraft({
+      id: crypto.randomUUID(),
+      name: "",
+      duration: 30,
+      price: 0,
+      isFullDay: false,
+    });
     setServiceDialogOpen(true);
   }
 
   function openEditServiceDialog(service: ProfessionalService) {
     setEditingServiceId(service.id);
-    setServiceDraft({ ...service });
+    setServiceDraft({ ...service, isFullDay: service.isFullDay ?? false });
     setServiceDialogOpen(true);
   }
 
@@ -992,47 +968,7 @@ export function ProfessionalsManager() {
       services: source.services ?? [],
       scheduleDates: source.scheduleDates ?? [],
       weeklySchedule: source.weeklySchedule ?? [],
-      slotIntervalMinutes: source.slotIntervalMinutes ?? 15,
-      fullDayBooking: source.fullDayBooking ?? false,
     };
-  }
-
-  async function saveSlotConfiguration() {
-    if (!slotConfigProfessional || savingSlotConfig) return;
-    const amount = Number(slotIntervalAmount);
-    const maximum = slotIntervalUnit === "hours" ? 24 : 1440;
-    if (!Number.isInteger(amount) || amount < 1 || amount > maximum) {
-      toast.error(
-        slotIntervalUnit === "hours"
-          ? "Ingresá una cantidad de horas entre 1 y 24."
-          : "Ingresá una cantidad de minutos entre 1 y 1440.",
-      );
-      return;
-    }
-
-    setSavingSlotConfig(true);
-    try {
-      const intervalMinutes = amount * (slotIntervalUnit === "hours" ? 60 : 1);
-      await professionalStore.update(slotConfigProfessional.id, {
-        slotIntervalMinutes: intervalMinutes,
-        fullDayBooking,
-      });
-      setProfessionals(professionalStore.all());
-      if (editingId === slotConfigProfessional.id) {
-        setForm((current) => ({
-          ...current,
-          slotIntervalMinutes: intervalMinutes,
-          fullDayBooking,
-        }));
-      }
-      toast.success("Configuración de turnos guardada.");
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "No se pudo guardar la configuración de turnos.",
-      );
-    } finally {
-      setSavingSlotConfig(false);
-    }
   }
 
   async function saveExistingProfessionalDraft(nextForm: Partial<Professional>, message: string) {
@@ -1054,15 +990,26 @@ export function ProfessionalsManager() {
   async function saveServiceDraft() {
     if (savingService) return;
     const name = serviceDraft.name.trim();
-    if (!name || serviceDraft.duration <= 0 || serviceDraft.price <= 0) {
-      toast.error("Completá el nombre, la duración y un precio mayor a cero.");
+    if (
+      !name ||
+      (!serviceDraft.isFullDay &&
+        (!Number.isInteger(serviceDraft.duration) ||
+          serviceDraft.duration < 1 ||
+          serviceDraft.duration > 1440)) ||
+      serviceDraft.price <= 0
+    ) {
+      toast.error(
+        serviceDraft.isFullDay
+          ? "Completá el nombre y un precio mayor a cero."
+          : "Completá el nombre, una duración válida y un precio mayor a cero.",
+      );
       return;
     }
-    if (!Number.isInteger(serviceDraft.duration) || serviceDraft.duration % 15 !== 0) {
-      toast.error("La duración debe ser un múltiplo de 15 minutos (15, 30, 45, 60, etc.).");
-      return;
-    }
-    const nextService = { ...serviceDraft, name };
+    const nextService = {
+      ...serviceDraft,
+      name,
+      duration: serviceDraft.isFullDay ? 0 : serviceDraft.duration,
+    };
     const nextForm = {
       ...form,
       services: editingServiceId
@@ -1121,8 +1068,6 @@ export function ProfessionalsManager() {
         services: [],
         scheduleDates: [],
         weeklySchedule: [],
-        slotIntervalMinutes: form.slotIntervalMinutes ?? 15,
-        fullDayBooking: form.fullDayBooking ?? false,
       });
       toast.success("Profesional agregado.");
     }
@@ -1418,7 +1363,7 @@ export function ProfessionalsManager() {
       ...form,
       services: [
         ...(form.services ?? []),
-        { id: crypto.randomUUID(), name: "", duration: 30, price: 0 },
+        { id: crypto.randomUUID(), name: "", duration: 30, price: 0, isFullDay: false },
       ],
     });
   }
@@ -1684,106 +1629,6 @@ export function ProfessionalsManager() {
               código es único, compartilo con tus clientes para que encuentren tu sucursal al
               reservar.
             </p>
-          </section>
-
-          <section className="rounded-3xl border border-gold/30 bg-card p-6">
-            <div className="mb-5">
-              <p className="text-xs uppercase tracking-widest text-gold">Disponibilidad</p>
-              <h2 className="mt-1 font-display text-2xl font-semibold">Configuración de turnos</h2>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Elegí cada cuánto se ofrecen horarios para cada profesional.
-              </p>
-            </div>
-            {configurableProfessionals.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Agregá un profesional para configurar sus turnos.
-              </p>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <Label className="mb-2 block">Profesional</Label>
-                  <Select
-                    value={slotConfigProfessional?.id ?? ""}
-                    onValueChange={setSlotConfigProfessionalId}
-                    disabled={savingSlotConfig}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Seleccioná un profesional" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {configurableProfessionals.map((professional) => (
-                        <SelectItem key={professional.id} value={professional.id}>
-                          {professional.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label htmlFor="slot-interval-amount" className="mb-2 block">
-                    Ofrecer un turno cada
-                  </Label>
-                  <Input
-                    id="slot-interval-amount"
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    maxLength={4}
-                    value={slotIntervalAmount}
-                    onChange={(event) =>
-                      setSlotIntervalAmount(event.target.value.replace(/\D/g, ""))
-                    }
-                    disabled={savingSlotConfig}
-                    placeholder="15"
-                  />
-                </div>
-                <div>
-                  <Label className="mb-2 block">Unidad</Label>
-                  <Select
-                    value={slotIntervalUnit}
-                    onValueChange={(value) => {
-                      if (value === "minutes" || value === "hours") setSlotIntervalUnit(value);
-                    }}
-                    disabled={savingSlotConfig}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="minutes">Minutos</SelectItem>
-                      <SelectItem value="hours">Horas</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="flex items-start gap-3 sm:col-span-2">
-                  <Checkbox
-                    id="full-day-booking"
-                    checked={fullDayBooking}
-                    onCheckedChange={(checked) => setFullDayBooking(checked === true)}
-                    disabled={savingSlotConfig}
-                  />
-                  <div>
-                    <Label htmlFor="full-day-booking" className="cursor-pointer">
-                      Día completo: máximo un turno por día
-                    </Label>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      El cliente podrá elegir una hora disponible; al reservarla, se bloquearán las
-                      demás horas de ese profesional para ese día.
-                    </p>
-                  </div>
-                </div>
-                <div className="sm:col-span-2">
-                  <Button
-                    type="button"
-                    onClick={() => void saveSlotConfiguration()}
-                    disabled={savingSlotConfig || !slotConfigProfessional}
-                    className="bg-gold text-primary-foreground hover:bg-gold-soft"
-                  >
-                    {savingSlotConfig ? "Guardando…" : "Guardar configuración"}
-                  </Button>
-                </div>
-              </div>
-            )}
           </section>
 
           <section className="rounded-3xl border border-gold/30 bg-card p-6">
@@ -2676,10 +2521,6 @@ export function ProfessionalsManager() {
                 <DialogTitle>
                   {editingServiceId ? "Modificar servicio" : "Agregar servicio"}
                 </DialogTitle>
-                <DialogDescription>
-                  Ingresá el nombre, una duración en múltiplos de 15 minutos y el precio del
-                  servicio.
-                </DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 sm:grid-cols-3">
                 <Field label="Nombre">
@@ -2691,18 +2532,14 @@ export function ProfessionalsManager() {
                     placeholder="Corte clásico"
                   />
                 </Field>
-                <Field label="Duración (min)">
-                  <Input
-                    type="number"
-                    min="15"
-                    step="15"
-                    value={serviceDraft.duration || ""}
-                    onChange={(event) =>
-                      setServiceDraft({ ...serviceDraft, duration: Number(event.target.value) })
-                    }
-                    placeholder="15, 30, 45…"
-                  />
-                </Field>
+                <ServiceDurationFields
+                  key={serviceDraft.id}
+                  id={serviceDraft.id}
+                  duration={serviceDraft.duration}
+                  isFullDay={serviceDraft.isFullDay ?? false}
+                  onDurationChange={(duration) => setServiceDraft({ ...serviceDraft, duration })}
+                  onFullDayChange={(isFullDay) => setServiceDraft({ ...serviceDraft, isFullDay })}
+                />
                 <Field label="Precio ($)">
                   <Input
                     type="number"
@@ -2715,6 +2552,17 @@ export function ProfessionalsManager() {
                   />
                 </Field>
               </div>
+              {serviceDraft.isFullDay && (
+                <ServiceRangesFields
+                  id={serviceDraft.id}
+                  weeklyRanges={serviceDraft.weeklyRanges ?? []}
+                  dateRanges={serviceDraft.dateRanges ?? []}
+                  professional={form}
+                  onChange={(weeklyRanges, dateRanges) =>
+                    setServiceDraft({ ...serviceDraft, weeklyRanges, dateRanges })
+                  }
+                />
+              )}
               <DialogFooter>
                 <Button
                   type="button"
@@ -2760,7 +2608,8 @@ export function ProfessionalsManager() {
                       <div className="min-w-0">
                         <p className="truncate font-semibold">{service.name}</p>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          {service.duration} min · ${service.price.toLocaleString("es-AR")}
+                          {service.isFullDay ? "Día completo" : `${service.duration} min`} · $
+                          {service.price.toLocaleString("es-AR")}
                         </p>
                       </div>
                       <div className="flex shrink-0 flex-col gap-2">
@@ -2890,7 +2739,7 @@ export function ProfessionalsManager() {
                           <p className="text-xs uppercase tracking-widest text-muted-foreground">
                             Duración
                           </p>
-                          <p>{service.duration} min</p>
+                          <p>{service.isFullDay ? "Día completo" : `${service.duration} min`}</p>
                         </div>
                         <div>
                           <p className="text-xs uppercase tracking-widest text-muted-foreground">
@@ -3090,18 +2939,14 @@ export function ProfessionalsManager() {
                               placeholder="Corte clásico"
                             />
                           </Field>
-                          <Field label="Duración (min)">
-                            <Input
-                              type="number"
-                              min="15"
-                              step="15"
-                              value={service.duration}
-                              onChange={(e) =>
-                                updateService(index, { duration: Number(e.target.value) })
-                              }
-                              placeholder="15, 30, 45…"
-                            />
-                          </Field>
+                          <ServiceDurationFields
+                            key={service.id}
+                            id={service.id}
+                            duration={service.duration}
+                            isFullDay={service.isFullDay ?? false}
+                            onDurationChange={(duration) => updateService(index, { duration })}
+                            onFullDayChange={(isFullDay) => updateService(index, { isFullDay })}
+                          />
                           <Field label="Precio">
                             <Input
                               type="number"
@@ -3113,6 +2958,17 @@ export function ProfessionalsManager() {
                             />
                           </Field>
                         </div>
+                        {service.isFullDay && (
+                          <ServiceRangesFields
+                            id={service.id}
+                            weeklyRanges={service.weeklyRanges ?? []}
+                            dateRanges={service.dateRanges ?? []}
+                            professional={form}
+                            onChange={(weeklyRanges, dateRanges) =>
+                              updateService(index, { weeklyRanges, dateRanges })
+                            }
+                          />
+                        )}
                       </div>
                     ))}
                     <Button
@@ -3365,6 +3221,335 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
     <div className="space-y-2">
       <Label className="text-xs uppercase tracking-widest text-muted-foreground">{label}</Label>
       {children}
+    </div>
+  );
+}
+
+function ServiceRangesFields({
+  id,
+  weeklyRanges,
+  dateRanges,
+  professional,
+  onChange,
+}: {
+  id: string;
+  weeklyRanges: ProfessionalServiceWeeklyRanges[];
+  dateRanges: ProfessionalServiceDateRanges[];
+  professional: Partial<Professional>;
+  onChange: (
+    weeklyRanges: ProfessionalServiceWeeklyRanges[],
+    dateRanges: ProfessionalServiceDateRanges[],
+  ) => void;
+}) {
+  const [newDate, setNewDate] = useState("");
+
+  function defaultRangesForWeekday(dayOfWeek: number): ProfessionalServiceTimeRange[] {
+    if (professional.weeklySchedule?.length) {
+      const schedule = professional.weeklySchedule.find((item) => item.dayOfWeek === dayOfWeek);
+      return schedule && !schedule.closed ? [{ start: schedule.start, end: schedule.end }] : [];
+    }
+    if (professional.scheduleDates?.length) return [];
+    return rangesFromAvailableSlots(professional.availableSlots ?? []);
+  }
+
+  function defaultRangesForDate(date: string): ProfessionalServiceTimeRange[] {
+    const override = professional.scheduleDates?.find((item) => item.date === date);
+    if (override) return override.closed ? [] : [{ start: override.start, end: override.end }];
+    const dateValue = parseISO(`${date}T12:00:00`);
+    const weekly = professional.weeklySchedule?.find(
+      (item) => item.dayOfWeek === getDay(dateValue),
+    );
+    if (professional.weeklySchedule?.length)
+      return weekly && !weekly.closed ? [{ start: weekly.start, end: weekly.end }] : [];
+    if (professional.scheduleDates?.length) return [];
+    return rangesFromAvailableSlots(professional.availableSlots ?? []);
+  }
+
+  function setWeekdayEnabled(dayOfWeek: number, enabled: boolean) {
+    if (enabled) {
+      onChange(
+        [...weeklyRanges, { dayOfWeek, ranges: defaultRangesForWeekday(dayOfWeek) }].sort(
+          (a, b) => a.dayOfWeek - b.dayOfWeek,
+        ),
+        dateRanges,
+      );
+      return;
+    }
+    onChange(
+      weeklyRanges.filter((entry) => entry.dayOfWeek !== dayOfWeek),
+      dateRanges,
+    );
+  }
+
+  function updateWeekdayRanges(dayOfWeek: number, ranges: ProfessionalServiceTimeRange[]) {
+    onChange(
+      weeklyRanges.map((entry) => (entry.dayOfWeek === dayOfWeek ? { ...entry, ranges } : entry)),
+      dateRanges,
+    );
+  }
+
+  function updateDateRange(index: number, patch: Partial<ProfessionalServiceDateRanges>) {
+    onChange(
+      weeklyRanges,
+      dateRanges.map((entry, entryIndex) =>
+        entryIndex === index ? { ...entry, ...patch } : entry,
+      ),
+    );
+  }
+
+  function addDateOverride() {
+    if (!newDate || dateRanges.some((entry) => entry.date === newDate)) return;
+    onChange(weeklyRanges, [
+      ...dateRanges,
+      { date: newDate, ranges: defaultRangesForDate(newDate) },
+    ]);
+    setNewDate("");
+  }
+
+  return (
+    <div className="space-y-4 rounded-xl border border-border p-3 sm:col-span-3">
+      <div>
+        <p className="text-sm font-medium">Seleccionar rango de horarios</p>
+        <p className="text-xs text-muted-foreground">
+          Cada rango permite una reserva. Los espacios entre rangos quedan libres; si no configurás
+          un día, se usa todo el horario del profesional.
+        </p>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {WEEKDAYS.map((day) => {
+          const configuration = weeklyRanges.find((entry) => entry.dayOfWeek === day.id);
+          return (
+            <section key={`${id}-weekday-${day.id}`} className="rounded-lg bg-muted/50 p-3">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={`${id}-weekday-${day.id}`}
+                  checked={Boolean(configuration)}
+                  onCheckedChange={(checked) => setWeekdayEnabled(day.id, checked === true)}
+                />
+                <Label htmlFor={`${id}-weekday-${day.id}`} className="cursor-pointer">
+                  Configurar {day.label}
+                </Label>
+              </div>
+              {configuration && (
+                <ServiceTimeRangeList
+                  id={`${id}-weekday-${day.id}`}
+                  ranges={configuration.ranges}
+                  onChange={(ranges) => updateWeekdayRanges(day.id, ranges)}
+                />
+              )}
+            </section>
+          );
+        })}
+      </div>
+      <div className="space-y-2 border-t border-border pt-3">
+        <Label htmlFor={`${id}-exception-date`}>Excepciones por fecha</Label>
+        <p className="text-xs text-muted-foreground">
+          Estas fechas reemplazan los rangos semanales solo ese día. Sin rangos, el servicio no se
+          ofrece en esa fecha.
+        </p>
+        <div className="flex gap-2">
+          <Input
+            id={`${id}-exception-date`}
+            type="date"
+            value={newDate}
+            onChange={(event) => setNewDate(event.target.value)}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!newDate || dateRanges.some((entry) => entry.date === newDate)}
+            onClick={addDateOverride}
+          >
+            Agregar fecha
+          </Button>
+        </div>
+        {dateRanges.map((entry, index) => (
+          <div
+            key={`${id}-date-${index}`}
+            className="rounded-lg border border-border bg-muted/50 p-3"
+          >
+            <div className="flex items-center gap-2">
+              <Input
+                type="date"
+                value={entry.date}
+                aria-label={`Fecha de excepción ${index + 1}`}
+                onChange={(event) => updateDateRange(index, { date: event.target.value })}
+              />
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label={`Quitar excepción ${index + 1}`}
+                onClick={() =>
+                  onChange(
+                    weeklyRanges,
+                    dateRanges.filter((_, entryIndex) => entryIndex !== index),
+                  )
+                }
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+            <ServiceTimeRangeList
+              id={`${id}-date-${index}`}
+              ranges={entry.ranges}
+              onChange={(ranges) => updateDateRange(index, { ranges })}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ServiceTimeRangeList({
+  id,
+  ranges,
+  onChange,
+}: {
+  id: string;
+  ranges: ProfessionalServiceTimeRange[];
+  onChange: (ranges: ProfessionalServiceTimeRange[]) => void;
+}) {
+  function updateRange(index: number, patch: Partial<ProfessionalServiceTimeRange>) {
+    onChange(
+      ranges.map((range, rangeIndex) => (rangeIndex === index ? { ...range, ...patch } : range)),
+    );
+  }
+
+  return (
+    <div className="mt-3 space-y-2">
+      {ranges.map((range, index) => (
+        <div key={`${id}-range-${index}`} className="flex items-center gap-2">
+          <Input
+            type="time"
+            step="900"
+            value={range.start}
+            aria-label={`Inicio del rango ${index + 1}`}
+            onChange={(event) => updateRange(index, { start: event.target.value })}
+          />
+          <span className="text-xs text-muted-foreground">a</span>
+          <Input
+            type="time"
+            step="900"
+            value={range.end}
+            aria-label={`Fin del rango ${index + 1}`}
+            onChange={(event) => updateRange(index, { end: event.target.value })}
+          />
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            aria-label={`Quitar rango ${index + 1}`}
+            onClick={() => onChange(ranges.filter((_, rangeIndex) => rangeIndex !== index))}
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
+      ))}
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => onChange([...ranges, { start: "09:00", end: "18:00" }])}
+      >
+        <Plus className="mr-2 h-4 w-4" />
+        Agregar rango
+      </Button>
+    </div>
+  );
+}
+
+function rangesFromAvailableSlots(slots: string[]): ProfessionalServiceTimeRange[] {
+  const validSlots = slots.filter((slot) => /^([01]\d|2[0-3]):[0-5]\d$/.test(slot)).sort();
+  if (validSlots.length === 0) return [];
+  const [lastHours, lastMinutes] = validSlots.at(-1)!.split(":").map(Number);
+  const endMinute = lastHours * 60 + lastMinutes + 15;
+  if (endMinute > 24 * 60) return [];
+  return [
+    {
+      start: validSlots[0],
+      end: `${String(Math.floor(endMinute / 60)).padStart(2, "0")}:${String(endMinute % 60).padStart(2, "0")}`,
+    },
+  ];
+}
+
+function ServiceDurationFields({
+  id,
+  duration,
+  isFullDay,
+  onDurationChange,
+  onFullDayChange,
+}: {
+  id: string;
+  duration: number;
+  isFullDay: boolean;
+  onDurationChange: (duration: number) => void;
+  onFullDayChange: (isFullDay: boolean) => void;
+}) {
+  const [unit, setUnit] = useState<"minutes" | "hours">(
+    duration > 0 && duration % 60 === 0 ? "hours" : "minutes",
+  );
+  const multiplier = unit === "hours" ? 60 : 1;
+  const amount = duration > 0 ? duration / multiplier : "";
+
+  return (
+    <div className="space-y-2">
+      <Label
+        htmlFor={`${id}-duration`}
+        className="text-xs uppercase tracking-widest text-muted-foreground"
+      >
+        Duración
+      </Label>
+      <div className="flex gap-2">
+        <Input
+          id={`${id}-duration`}
+          type="number"
+          min={unit === "hours" ? "0.0167" : "1"}
+          max={unit === "hours" ? "24" : "1440"}
+          step={unit === "hours" ? "any" : "1"}
+          inputMode="decimal"
+          value={isFullDay ? "" : amount}
+          onChange={(event) => {
+            const value = Number(event.target.value);
+            onDurationChange(Number.isFinite(value) ? Math.round(value * multiplier) : 0);
+          }}
+          disabled={isFullDay}
+          placeholder={isFullDay ? "Según horario" : "30"}
+        />
+        <Select
+          value={unit}
+          onValueChange={(value) => {
+            if (value === "minutes" || value === "hours") setUnit(value);
+          }}
+          disabled={isFullDay}
+        >
+          <SelectTrigger className="w-32 shrink-0">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="minutes">Minutos</SelectItem>
+            <SelectItem value="hours">Horas</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="flex items-start gap-2 pt-1">
+        <Checkbox
+          id={`${id}-full-day`}
+          checked={isFullDay}
+          onCheckedChange={(checked) => onFullDayChange(checked === true)}
+        />
+        <div>
+          <Label htmlFor={`${id}-full-day`} className="cursor-pointer">
+            Día completo
+          </Label>
+          {isFullDay && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Un turno por día; la duración cubre el horario de atención del profesional.
+            </p>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
