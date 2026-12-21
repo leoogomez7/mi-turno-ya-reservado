@@ -12,6 +12,7 @@ export interface ProfessionalService {
   duration: number;
   price: number;
   isFullDay?: boolean;
+  ranges?: ProfessionalServiceTimeRange[];
   weeklyRanges?: ProfessionalServiceWeeklyRanges[];
   dateRanges?: ProfessionalServiceDateRanges[];
 }
@@ -153,13 +154,10 @@ export function getServiceRangesForDate(
   const service = professional.services.find((item) => item.id === serviceId);
   if (!service?.isFullDay) return [];
 
-  const dateKey = format(date, "yyyy-MM-dd");
-  const dateOverride = service.dateRanges?.find((entry) => entry.date === dateKey);
-  const weeklyOverride = service.weeklyRanges?.find((entry) => entry.dayOfWeek === getDay(date));
   const dayWindow = getProfessionalDayWindow(professional, date);
   if (!dayWindow) return [];
 
-  const ranges = dateOverride?.ranges ?? weeklyOverride?.ranges ?? [dayWindow];
+  const ranges = service.ranges?.length ? service.ranges : [dayWindow];
   const startOfDay = Number(dayWindow.start.slice(0, 2)) * 60 + Number(dayWindow.start.slice(3, 5));
   const endOfDay = Number(dayWindow.end.slice(0, 2)) * 60 + Number(dayWindow.end.slice(3, 5));
 

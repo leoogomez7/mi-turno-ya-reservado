@@ -35,13 +35,10 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "sonner";
 import {
-  getProfessionalDayWindow,
   professionalStore,
   type Professional,
   type ProfessionalService,
-  type ProfessionalServiceDateRanges,
   type ProfessionalServiceTimeRange,
-  type ProfessionalServiceWeeklyRanges,
 } from "@/lib/professional-store";
 import { AuthRequired } from "@/components/auth-required";
 import { useAppAuth } from "@/lib/auth-context";
@@ -2522,7 +2519,7 @@ export function ProfessionalsManager() {
                   {editingServiceId ? "Modificar servicio" : "Agregar servicio"}
                 </DialogTitle>
               </DialogHeader>
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Nombre">
                   <Input
                     value={serviceDraft.name}
@@ -2532,14 +2529,6 @@ export function ProfessionalsManager() {
                     placeholder="Corte clásico"
                   />
                 </Field>
-                <ServiceDurationFields
-                  key={serviceDraft.id}
-                  id={serviceDraft.id}
-                  duration={serviceDraft.duration}
-                  isFullDay={serviceDraft.isFullDay ?? false}
-                  onDurationChange={(duration) => setServiceDraft({ ...serviceDraft, duration })}
-                  onFullDayChange={(isFullDay) => setServiceDraft({ ...serviceDraft, isFullDay })}
-                />
                 <Field label="Precio ($)">
                   <Input
                     type="number"
@@ -2551,16 +2540,21 @@ export function ProfessionalsManager() {
                     placeholder="8000"
                   />
                 </Field>
+                <ServiceDurationFields
+                  key={serviceDraft.id}
+                  id={serviceDraft.id}
+                  duration={serviceDraft.duration}
+                  isFullDay={serviceDraft.isFullDay ?? false}
+                  className="sm:col-span-2"
+                  onDurationChange={(duration) => setServiceDraft({ ...serviceDraft, duration })}
+                  onFullDayChange={(isFullDay) => setServiceDraft({ ...serviceDraft, isFullDay })}
+                />
               </div>
               {serviceDraft.isFullDay && (
                 <ServiceRangesFields
                   id={serviceDraft.id}
-                  weeklyRanges={serviceDraft.weeklyRanges ?? []}
-                  dateRanges={serviceDraft.dateRanges ?? []}
-                  professional={form}
-                  onChange={(weeklyRanges, dateRanges) =>
-                    setServiceDraft({ ...serviceDraft, weeklyRanges, dateRanges })
-                  }
+                  ranges={serviceDraft.ranges ?? []}
+                  onChange={(ranges) => setServiceDraft({ ...serviceDraft, ranges })}
                 />
               )}
               <DialogFooter>
@@ -2931,7 +2925,7 @@ export function ProfessionalsManager() {
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
-                        <div className="grid gap-3 sm:grid-cols-3">
+                        <div className="grid gap-3 sm:grid-cols-2">
                           <Field label="Nombre">
                             <Input
                               value={service.name}
@@ -2939,14 +2933,6 @@ export function ProfessionalsManager() {
                               placeholder="Corte clásico"
                             />
                           </Field>
-                          <ServiceDurationFields
-                            key={service.id}
-                            id={service.id}
-                            duration={service.duration}
-                            isFullDay={service.isFullDay ?? false}
-                            onDurationChange={(duration) => updateService(index, { duration })}
-                            onFullDayChange={(isFullDay) => updateService(index, { isFullDay })}
-                          />
                           <Field label="Precio">
                             <Input
                               type="number"
@@ -2957,16 +2943,21 @@ export function ProfessionalsManager() {
                               placeholder="8000"
                             />
                           </Field>
+                          <ServiceDurationFields
+                            key={service.id}
+                            id={service.id}
+                            duration={service.duration}
+                            isFullDay={service.isFullDay ?? false}
+                            className="sm:col-span-2"
+                            onDurationChange={(duration) => updateService(index, { duration })}
+                            onFullDayChange={(isFullDay) => updateService(index, { isFullDay })}
+                          />
                         </div>
                         {service.isFullDay && (
                           <ServiceRangesFields
                             id={service.id}
-                            weeklyRanges={service.weeklyRanges ?? []}
-                            dateRanges={service.dateRanges ?? []}
-                            professional={form}
-                            onChange={(weeklyRanges, dateRanges) =>
-                              updateService(index, { weeklyRanges, dateRanges })
-                            }
+                            ranges={service.ranges ?? []}
+                            onChange={(ranges) => updateService(index, { ranges })}
                           />
                         )}
                       </div>
@@ -3227,177 +3218,23 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 function ServiceRangesFields({
   id,
-  weeklyRanges,
-  dateRanges,
-  professional,
+  ranges,
   onChange,
 }: {
   id: string;
-  weeklyRanges: ProfessionalServiceWeeklyRanges[];
-  dateRanges: ProfessionalServiceDateRanges[];
-  professional: Partial<Professional>;
-  onChange: (
-    weeklyRanges: ProfessionalServiceWeeklyRanges[],
-    dateRanges: ProfessionalServiceDateRanges[],
-  ) => void;
+  ranges: ProfessionalServiceTimeRange[];
+  onChange: (ranges: ProfessionalServiceTimeRange[]) => void;
 }) {
-  const [newDate, setNewDate] = useState("");
-
-  function defaultRangesForWeekday(dayOfWeek: number): ProfessionalServiceTimeRange[] {
-    if (professional.weeklySchedule?.length) {
-      const schedule = professional.weeklySchedule.find((item) => item.dayOfWeek === dayOfWeek);
-      return schedule && !schedule.closed ? [{ start: schedule.start, end: schedule.end }] : [];
-    }
-    if (professional.scheduleDates?.length) return [];
-    return rangesFromAvailableSlots(professional.availableSlots ?? []);
-  }
-
-  function defaultRangesForDate(date: string): ProfessionalServiceTimeRange[] {
-    const override = professional.scheduleDates?.find((item) => item.date === date);
-    if (override) return override.closed ? [] : [{ start: override.start, end: override.end }];
-    const dateValue = parseISO(`${date}T12:00:00`);
-    const weekly = professional.weeklySchedule?.find(
-      (item) => item.dayOfWeek === getDay(dateValue),
-    );
-    if (professional.weeklySchedule?.length)
-      return weekly && !weekly.closed ? [{ start: weekly.start, end: weekly.end }] : [];
-    if (professional.scheduleDates?.length) return [];
-    return rangesFromAvailableSlots(professional.availableSlots ?? []);
-  }
-
-  function setWeekdayEnabled(dayOfWeek: number, enabled: boolean) {
-    if (enabled) {
-      onChange(
-        [...weeklyRanges, { dayOfWeek, ranges: defaultRangesForWeekday(dayOfWeek) }].sort(
-          (a, b) => a.dayOfWeek - b.dayOfWeek,
-        ),
-        dateRanges,
-      );
-      return;
-    }
-    onChange(
-      weeklyRanges.filter((entry) => entry.dayOfWeek !== dayOfWeek),
-      dateRanges,
-    );
-  }
-
-  function updateWeekdayRanges(dayOfWeek: number, ranges: ProfessionalServiceTimeRange[]) {
-    onChange(
-      weeklyRanges.map((entry) => (entry.dayOfWeek === dayOfWeek ? { ...entry, ranges } : entry)),
-      dateRanges,
-    );
-  }
-
-  function updateDateRange(index: number, patch: Partial<ProfessionalServiceDateRanges>) {
-    onChange(
-      weeklyRanges,
-      dateRanges.map((entry, entryIndex) =>
-        entryIndex === index ? { ...entry, ...patch } : entry,
-      ),
-    );
-  }
-
-  function addDateOverride() {
-    if (!newDate || dateRanges.some((entry) => entry.date === newDate)) return;
-    onChange(weeklyRanges, [
-      ...dateRanges,
-      { date: newDate, ranges: defaultRangesForDate(newDate) },
-    ]);
-    setNewDate("");
-  }
-
   return (
-    <div className="space-y-4 rounded-xl border border-border p-3 sm:col-span-3">
+    <div className="space-y-3 rounded-xl border border-border p-3">
       <div>
-        <p className="text-sm font-medium">Seleccionar rango de horarios</p>
+        <p className="text-sm font-medium">Rangos del servicio (opcional)</p>
         <p className="text-xs text-muted-foreground">
-          Cada rango permite una reserva. Los espacios entre rangos quedan libres; si no configurás
-          un día, se usa todo el horario del profesional.
+          Cada rango permite una reserva y debe quedar dentro del horario del profesional. Si no
+          agregás rangos, se usa todo el horario configurado en “Horarios”.
         </p>
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {WEEKDAYS.map((day) => {
-          const configuration = weeklyRanges.find((entry) => entry.dayOfWeek === day.id);
-          return (
-            <section key={`${id}-weekday-${day.id}`} className="rounded-lg bg-muted/50 p-3">
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id={`${id}-weekday-${day.id}`}
-                  checked={Boolean(configuration)}
-                  onCheckedChange={(checked) => setWeekdayEnabled(day.id, checked === true)}
-                />
-                <Label htmlFor={`${id}-weekday-${day.id}`} className="cursor-pointer">
-                  Configurar {day.label}
-                </Label>
-              </div>
-              {configuration && (
-                <ServiceTimeRangeList
-                  id={`${id}-weekday-${day.id}`}
-                  ranges={configuration.ranges}
-                  onChange={(ranges) => updateWeekdayRanges(day.id, ranges)}
-                />
-              )}
-            </section>
-          );
-        })}
-      </div>
-      <div className="space-y-2 border-t border-border pt-3">
-        <Label htmlFor={`${id}-exception-date`}>Excepciones por fecha</Label>
-        <p className="text-xs text-muted-foreground">
-          Estas fechas reemplazan los rangos semanales solo ese día. Sin rangos, el servicio no se
-          ofrece en esa fecha.
-        </p>
-        <div className="flex gap-2">
-          <Input
-            id={`${id}-exception-date`}
-            type="date"
-            value={newDate}
-            onChange={(event) => setNewDate(event.target.value)}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!newDate || dateRanges.some((entry) => entry.date === newDate)}
-            onClick={addDateOverride}
-          >
-            Agregar fecha
-          </Button>
-        </div>
-        {dateRanges.map((entry, index) => (
-          <div
-            key={`${id}-date-${index}`}
-            className="rounded-lg border border-border bg-muted/50 p-3"
-          >
-            <div className="flex items-center gap-2">
-              <Input
-                type="date"
-                value={entry.date}
-                aria-label={`Fecha de excepción ${index + 1}`}
-                onChange={(event) => updateDateRange(index, { date: event.target.value })}
-              />
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                aria-label={`Quitar excepción ${index + 1}`}
-                onClick={() =>
-                  onChange(
-                    weeklyRanges,
-                    dateRanges.filter((_, entryIndex) => entryIndex !== index),
-                  )
-                }
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
-            <ServiceTimeRangeList
-              id={`${id}-date-${index}`}
-              ranges={entry.ranges}
-              onChange={(ranges) => updateDateRange(index, { ranges })}
-            />
-          </div>
-        ))}
-      </div>
+      <ServiceTimeRangeList id={id} ranges={ranges} onChange={onChange} />
     </div>
   );
 }
@@ -3460,30 +3297,18 @@ function ServiceTimeRangeList({
   );
 }
 
-function rangesFromAvailableSlots(slots: string[]): ProfessionalServiceTimeRange[] {
-  const validSlots = slots.filter((slot) => /^([01]\d|2[0-3]):[0-5]\d$/.test(slot)).sort();
-  if (validSlots.length === 0) return [];
-  const [lastHours, lastMinutes] = validSlots.at(-1)!.split(":").map(Number);
-  const endMinute = lastHours * 60 + lastMinutes + 15;
-  if (endMinute > 24 * 60) return [];
-  return [
-    {
-      start: validSlots[0],
-      end: `${String(Math.floor(endMinute / 60)).padStart(2, "0")}:${String(endMinute % 60).padStart(2, "0")}`,
-    },
-  ];
-}
-
 function ServiceDurationFields({
   id,
   duration,
   isFullDay,
+  className,
   onDurationChange,
   onFullDayChange,
 }: {
   id: string;
   duration: number;
   isFullDay: boolean;
+  className?: string;
   onDurationChange: (duration: number) => void;
   onFullDayChange: (isFullDay: boolean) => void;
 }) {
@@ -3494,14 +3319,14 @@ function ServiceDurationFields({
   const amount = duration > 0 ? duration / multiplier : "";
 
   return (
-    <div className="space-y-2">
+    <div className={`min-w-0 space-y-2 ${className ?? ""}`}>
       <Label
         htmlFor={`${id}-duration`}
         className="text-xs uppercase tracking-widest text-muted-foreground"
       >
         Duración
       </Label>
-      <div className="flex gap-2">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_8rem] gap-2">
         <Input
           id={`${id}-duration`}
           type="number"
@@ -3516,6 +3341,7 @@ function ServiceDurationFields({
           }}
           disabled={isFullDay}
           placeholder={isFullDay ? "Según horario" : "30"}
+          className="min-w-0"
         />
         <Select
           value={unit}
@@ -3524,7 +3350,7 @@ function ServiceDurationFields({
           }}
           disabled={isFullDay}
         >
-          <SelectTrigger className="w-32 shrink-0">
+          <SelectTrigger className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -3543,11 +3369,6 @@ function ServiceDurationFields({
           <Label htmlFor={`${id}-full-day`} className="cursor-pointer">
             Día completo
           </Label>
-          {isFullDay && (
-            <p className="mt-1 text-xs text-muted-foreground">
-              Un turno por día; la duración cubre el horario de atención del profesional.
-            </p>
-          )}
         </div>
       </div>
     </div>
