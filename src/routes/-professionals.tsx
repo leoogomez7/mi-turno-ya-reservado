@@ -6,9 +6,10 @@ import {
   type ChangeEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { Check, Clock3, Copy, ImagePlus, Plus, Trash2, X } from "lucide-react";
+import { Check, Clock3, Copy, ImagePlus, Plus, QrCode, Trash2, X } from "lucide-react";
 import { format, getDay, startOfToday } from "date-fns";
 import { es } from "date-fns/locale";
+import { QRCodeCanvas } from "qrcode.react";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +24,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "sonner";
 import {
@@ -61,6 +70,8 @@ const defaultFormState: Partial<Professional> = {
   services: [],
   scheduleDates: [],
   weeklySchedule: [],
+  slotIntervalMinutes: 15,
+  fullDayBooking: false,
 };
 
 const WEEKDAYS = [
@@ -221,7 +232,15 @@ async function prepareStoreLogo(file: File, positionX: number, positionY: number
     throw new Error("Elegí una imagen JPG, PNG, WEBP o GIF.");
   }
   if (file.size > 2 * 1024 * 1024) throw new Error("La imagen no puede superar los 2 MB.");
-  return prepareImageCrop(file, 512, 512, positionX, positionY, zoom, "No se pudo preparar el logo.");
+  return prepareImageCrop(
+    file,
+    512,
+    512,
+    positionX,
+    positionY,
+    zoom,
+    "No se pudo preparar el logo.",
+  );
 }
 
 async function prepareStoreCover(file: File, positionX: number, positionY: number, zoom: number) {
@@ -262,22 +281,34 @@ async function prepareImageCrop(
     image.close();
     throw new Error(errorMessage);
   }
-  context.drawImage(image, sourceX, sourceY, cropWidth, cropHeight, 0, 0, outputWidth, outputHeight);
+  context.drawImage(
+    image,
+    sourceX,
+    sourceY,
+    cropWidth,
+    cropHeight,
+    0,
+    0,
+    outputWidth,
+    outputHeight,
+  );
   image.close();
   const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((result) => {
-      if (result) resolve(result);
-      else reject(new Error(errorMessage));
-    }, "image/webp", 0.82);
+    canvas.toBlob(
+      (result) => {
+        if (result) resolve(result);
+        else reject(new Error(errorMessage));
+      },
+      "image/webp",
+      0.82,
+    );
   });
   if (blob.size > 2 * 1024 * 1024)
     throw new Error("La imagen optimizada supera los 2 MB. Probá con otra imagen.");
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () =>
-      typeof reader.result === "string"
-        ? resolve(reader.result)
-        : reject(new Error(errorMessage));
+      typeof reader.result === "string" ? resolve(reader.result) : reject(new Error(errorMessage));
     reader.onerror = () => reject(new Error(errorMessage));
     reader.readAsDataURL(blob);
   });
@@ -302,9 +333,7 @@ function getStoreBookingPath(name: string, code: string) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   const reservationCode = code.trim().toUpperCase();
-  return slug && reservationCode
-    ? `/${slug}/${encodeURIComponent(reservationCode)}`
-    : "/reserva";
+  return slug && reservationCode ? `/${slug}/${encodeURIComponent(reservationCode)}` : "/reserva";
 }
 
 export function ProfessionalsManager() {
@@ -313,6 +342,11 @@ export function ProfessionalsManager() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [savingProfessional, setSavingProfessional] = useState(false);
+  const [slotConfigProfessionalId, setSlotConfigProfessionalId] = useState("");
+  const [slotIntervalAmount, setSlotIntervalAmount] = useState("15");
+  const [slotIntervalUnit, setSlotIntervalUnit] = useState<"minutes" | "hours">("minutes");
+  const [fullDayBooking, setFullDayBooking] = useState(false);
+  const [savingSlotConfig, setSavingSlotConfig] = useState(false);
   const [deletingProfessionalId, setDeletingProfessionalId] = useState<string | null>(null);
   const [form, setForm] = useState<Partial<Professional>>(defaultFormState);
   const [storeName, setStoreName] = useState(
@@ -325,7 +359,9 @@ export function ProfessionalsManager() {
   const [savedStoreLogo, setSavedStoreLogo] = useState("");
   const [savingStoreLogo, setSavingStoreLogo] = useState(false);
   const [savingStoreProfile, setSavingStoreProfile] = useState(false);
-  const [storeProfileOperation, setStoreProfileOperation] = useState<"save" | "upload" | "delete" | null>(null);
+  const [storeProfileOperation, setStoreProfileOperation] = useState<
+    "save" | "upload" | "delete" | null
+  >(null);
   const [storeLogoOperation, setStoreLogoOperation] = useState<"upload" | "delete" | null>(null);
   const [imageEditor, setImageEditor] = useState<ImageEditorState | null>(null);
   const [movingImage, setMovingImage] = useState(false);
@@ -335,6 +371,9 @@ export function ProfessionalsManager() {
   const [currentStoreName, setCurrentStoreName] = useState(
     () => getAvailableStores().find((store) => store.code === getCurrentStoreCode())?.name ?? "",
   );
+  const [storeQrDialogOpen, setStoreQrDialogOpen] = useState(false);
+  const [storeBookingUrl, setStoreBookingUrl] = useState("");
+  const storeQrCanvasRef = useRef<HTMLCanvasElement>(null);
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(emptyStoreSettings);
   const [loadingStoreSettings, setLoadingStoreSettings] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -345,7 +384,8 @@ export function ProfessionalsManager() {
     action: "add" | "activate" | "deactivate" | "delete";
   } | null>(null);
   const [newCouponCode, setNewCouponCode] = useState("");
-  const [newCouponType, setNewCouponType] = useState<StoreDiscountCoupon["discountType"]>("percent");
+  const [newCouponType, setNewCouponType] =
+    useState<StoreDiscountCoupon["discountType"]>("percent");
   const [newCouponValue, setNewCouponValue] = useState(10);
   const [mercadoPagoPublicKey, setMercadoPagoPublicKey] = useState("");
   const [mercadoPagoAccessToken, setMercadoPagoAccessToken] = useState("");
@@ -391,6 +431,31 @@ export function ProfessionalsManager() {
     window.addEventListener("professionals:changed", load);
     return () => window.removeEventListener("professionals:changed", load);
   }, []);
+
+  const configurableProfessionals = useMemo(
+    () => professionals.filter((professional) => !professional.isTest),
+    [professionals],
+  );
+  const slotConfigProfessional =
+    configurableProfessionals.find(
+      (professional) => professional.id === slotConfigProfessionalId,
+    ) ??
+    configurableProfessionals[0] ??
+    null;
+
+  useEffect(() => {
+    if (!slotConfigProfessional) {
+      setSlotConfigProfessionalId("");
+      return;
+    }
+    if (slotConfigProfessionalId !== slotConfigProfessional.id)
+      setSlotConfigProfessionalId(slotConfigProfessional.id);
+    const intervalMinutes = slotConfigProfessional.slotIntervalMinutes ?? 15;
+    const useHours = intervalMinutes >= 60 && intervalMinutes % 60 === 0;
+    setSlotIntervalUnit(useHours ? "hours" : "minutes");
+    setSlotIntervalAmount(String(useHours ? intervalMinutes / 60 : intervalMinutes));
+    setFullDayBooking(slotConfigProfessional.fullDayBooking ?? false);
+  }, [slotConfigProfessional, slotConfigProfessionalId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -526,10 +591,10 @@ export function ProfessionalsManager() {
           : operation.action === "add"
             ? "Cupón agregado y guardado."
             : operation.action === "activate"
-            ? `Cupón ${operation.code} activado.`
-            : operation.action === "deactivate"
-              ? `Cupón ${operation.code} desactivado.`
-              : `Cupón ${operation.code} eliminado.`,
+              ? `Cupón ${operation.code} activado.`
+              : operation.action === "deactivate"
+                ? `Cupón ${operation.code} desactivado.`
+                : `Cupón ${operation.code} eliminado.`,
       );
       return true;
     } catch (error) {
@@ -732,7 +797,9 @@ export function ProfessionalsManager() {
       const type = blob.type || "image/webp";
       openImageEditor(new File([blob], `${kind}.${type.split("/")[1] || "webp"}`, { type }), kind);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo abrir la imagen para moverla.");
+      toast.error(
+        error instanceof Error ? error.message : "No se pudo abrir la imagen para moverla.",
+      );
     } finally {
       setLoading(false);
     }
@@ -771,8 +838,14 @@ export function ProfessionalsManager() {
       if (!current) return current;
       return {
         ...current,
-        positionX: Math.max(0, Math.min(100, current.positionX - (overflowX ? (deltaX / overflowX) * 100 : 0))),
-        positionY: Math.max(0, Math.min(100, current.positionY - (overflowY ? (deltaY / overflowY) * 100 : 0))),
+        positionX: Math.max(
+          0,
+          Math.min(100, current.positionX - (overflowX ? (deltaX / overflowX) * 100 : 0)),
+        ),
+        positionY: Math.max(
+          0,
+          Math.min(100, current.positionY - (overflowY ? (deltaY / overflowY) * 100 : 0)),
+        ),
       };
     });
   }
@@ -871,6 +944,8 @@ export function ProfessionalsManager() {
         services: selectedProfessional.services,
         scheduleDates: selectedProfessional.scheduleDates ?? [],
         weeklySchedule: selectedProfessional.weeklySchedule ?? [],
+        slotIntervalMinutes: selectedProfessional.slotIntervalMinutes ?? 15,
+        fullDayBooking: selectedProfessional.fullDayBooking ?? false,
       });
     } else {
       setForm(defaultFormState);
@@ -917,7 +992,47 @@ export function ProfessionalsManager() {
       services: source.services ?? [],
       scheduleDates: source.scheduleDates ?? [],
       weeklySchedule: source.weeklySchedule ?? [],
+      slotIntervalMinutes: source.slotIntervalMinutes ?? 15,
+      fullDayBooking: source.fullDayBooking ?? false,
     };
+  }
+
+  async function saveSlotConfiguration() {
+    if (!slotConfigProfessional || savingSlotConfig) return;
+    const amount = Number(slotIntervalAmount);
+    const maximum = slotIntervalUnit === "hours" ? 24 : 1440;
+    if (!Number.isInteger(amount) || amount < 1 || amount > maximum) {
+      toast.error(
+        slotIntervalUnit === "hours"
+          ? "Ingresá una cantidad de horas entre 1 y 24."
+          : "Ingresá una cantidad de minutos entre 1 y 1440.",
+      );
+      return;
+    }
+
+    setSavingSlotConfig(true);
+    try {
+      const intervalMinutes = amount * (slotIntervalUnit === "hours" ? 60 : 1);
+      await professionalStore.update(slotConfigProfessional.id, {
+        slotIntervalMinutes: intervalMinutes,
+        fullDayBooking,
+      });
+      setProfessionals(professionalStore.all());
+      if (editingId === slotConfigProfessional.id) {
+        setForm((current) => ({
+          ...current,
+          slotIntervalMinutes: intervalMinutes,
+          fullDayBooking,
+        }));
+      }
+      toast.success("Configuración de turnos guardada.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "No se pudo guardar la configuración de turnos.",
+      );
+    } finally {
+      setSavingSlotConfig(false);
+    }
   }
 
   async function saveExistingProfessionalDraft(nextForm: Partial<Professional>, message: string) {
@@ -1006,6 +1121,8 @@ export function ProfessionalsManager() {
         services: [],
         scheduleDates: [],
         weeklySchedule: [],
+        slotIntervalMinutes: form.slotIntervalMinutes ?? 15,
+        fullDayBooking: form.fullDayBooking ?? false,
       });
       toast.success("Profesional agregado.");
     }
@@ -1052,6 +1169,33 @@ export function ProfessionalsManager() {
       toast.success("Link de reserva copiado.");
     } catch {
       toast.error("No se pudo copiar el link de reserva.");
+    }
+  }
+
+  function openStoreQrDialog() {
+    const url = new URL(
+      getStoreBookingPath(currentStoreName, currentStoreCode),
+      window.location.origin,
+    ).toString();
+    setStoreBookingUrl(url);
+    setStoreQrDialogOpen(true);
+  }
+
+  function downloadStoreQrCode() {
+    const canvas = storeQrCanvasRef.current;
+    if (!canvas) {
+      toast.error("El código QR todavía no está listo.");
+      return;
+    }
+
+    try {
+      const link = document.createElement("a");
+      link.href = canvas.toDataURL("image/png");
+      const code = currentStoreCode.toLowerCase().replace(/[^a-z0-9_-]/g, "") || "sucursal";
+      link.download = `qr-${code}.png`;
+      link.click();
+    } catch {
+      toast.error("No se pudo descargar el código QR.");
     }
   }
 
@@ -1286,9 +1430,10 @@ export function ProfessionalsManager() {
   }
 
   const imageFrameAspect = imageEditor?.kind === "cover" ? 1440 / 258 : 1;
-  const editorSourceAspect = imageEditor?.naturalWidth && imageEditor.naturalHeight
-    ? imageEditor.naturalWidth / imageEditor.naturalHeight
-    : imageFrameAspect;
+  const editorSourceAspect =
+    imageEditor?.naturalWidth && imageEditor.naturalHeight
+      ? imageEditor.naturalWidth / imageEditor.naturalHeight
+      : imageFrameAspect;
   const editorWidthPercent =
     Math.max(100, (editorSourceAspect / imageFrameAspect) * 100) * (imageEditor?.zoom ?? 1);
   const editorHeightPercent =
@@ -1326,7 +1471,7 @@ export function ProfessionalsManager() {
                   <strong className="text-gold">
                     {currentStoreCode || (storeDraftLoaded ? "—" : "Cargando...")}
                   </strong>
-                  {currentStoreName.trim() && (
+                  {currentStoreName.trim() && currentStoreCode.trim() && (
                     <>
                       {" · "}
                       <a
@@ -1347,6 +1492,17 @@ export function ProfessionalsManager() {
                         onClick={() => void copyStoreBookingLink()}
                       >
                         <Copy className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        aria-label="Mostrar código QR para sacar turno"
+                        title="Mostrar código QR para sacar turno"
+                        className="inline-flex h-7 w-7 text-gold hover:bg-gold/10 hover:text-gold"
+                        onClick={openStoreQrDialog}
+                      >
+                        <QrCode className="h-4 w-4" />
                       </Button>
                     </>
                   )}
@@ -1430,7 +1586,9 @@ export function ProfessionalsManager() {
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={!storeDraftLoaded || !currentStoreCode || savingStoreLogo || movingImage}
+                  disabled={
+                    !storeDraftLoaded || !currentStoreCode || savingStoreLogo || movingImage
+                  }
                   onClick={() => storeLogoInputRef.current?.click()}
                 >
                   <ImagePlus className="mr-2 h-4 w-4" />
@@ -1526,6 +1684,106 @@ export function ProfessionalsManager() {
               código es único, compartilo con tus clientes para que encuentren tu sucursal al
               reservar.
             </p>
+          </section>
+
+          <section className="rounded-3xl border border-gold/30 bg-card p-6">
+            <div className="mb-5">
+              <p className="text-xs uppercase tracking-widest text-gold">Disponibilidad</p>
+              <h2 className="mt-1 font-display text-2xl font-semibold">Configuración de turnos</h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Elegí cada cuánto se ofrecen horarios para cada profesional.
+              </p>
+            </div>
+            {configurableProfessionals.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Agregá un profesional para configurar sus turnos.
+              </p>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <Label className="mb-2 block">Profesional</Label>
+                  <Select
+                    value={slotConfigProfessional?.id ?? ""}
+                    onValueChange={setSlotConfigProfessionalId}
+                    disabled={savingSlotConfig}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Seleccioná un profesional" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {configurableProfessionals.map((professional) => (
+                        <SelectItem key={professional.id} value={professional.id}>
+                          {professional.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="slot-interval-amount" className="mb-2 block">
+                    Ofrecer un turno cada
+                  </Label>
+                  <Input
+                    id="slot-interval-amount"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={4}
+                    value={slotIntervalAmount}
+                    onChange={(event) =>
+                      setSlotIntervalAmount(event.target.value.replace(/\D/g, ""))
+                    }
+                    disabled={savingSlotConfig}
+                    placeholder="15"
+                  />
+                </div>
+                <div>
+                  <Label className="mb-2 block">Unidad</Label>
+                  <Select
+                    value={slotIntervalUnit}
+                    onValueChange={(value) => {
+                      if (value === "minutes" || value === "hours") setSlotIntervalUnit(value);
+                    }}
+                    disabled={savingSlotConfig}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="minutes">Minutos</SelectItem>
+                      <SelectItem value="hours">Horas</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-start gap-3 sm:col-span-2">
+                  <Checkbox
+                    id="full-day-booking"
+                    checked={fullDayBooking}
+                    onCheckedChange={(checked) => setFullDayBooking(checked === true)}
+                    disabled={savingSlotConfig}
+                  />
+                  <div>
+                    <Label htmlFor="full-day-booking" className="cursor-pointer">
+                      Día completo: máximo un turno por día
+                    </Label>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      El cliente podrá elegir una hora disponible; al reservarla, se bloquearán las
+                      demás horas de ese profesional para ese día.
+                    </p>
+                  </div>
+                </div>
+                <div className="sm:col-span-2">
+                  <Button
+                    type="button"
+                    onClick={() => void saveSlotConfiguration()}
+                    disabled={savingSlotConfig || !slotConfigProfessional}
+                    className="bg-gold text-primary-foreground hover:bg-gold-soft"
+                  >
+                    {savingSlotConfig ? "Guardando…" : "Guardar configuración"}
+                  </Button>
+                </div>
+              </div>
+            )}
           </section>
 
           <section className="rounded-3xl border border-gold/30 bg-card p-6">
@@ -2056,8 +2314,8 @@ export function ProfessionalsManager() {
                 Descuentos y ajustes
               </h2>
               <p className="mt-2 text-sm text-muted-foreground">
-                Configurá cupones y diferencias porcentuales según el método de pago. Los ajustes
-                se aplican primero al precio de cada servicio; después se descuenta el cupón del
+                Configurá cupones y diferencias porcentuales según el método de pago. Los ajustes se
+                aplican primero al precio de cada servicio; después se descuenta el cupón del
                 subtotal ajustado.
               </p>
             </div>
@@ -2074,7 +2332,9 @@ export function ProfessionalsManager() {
                 <Field label="Código del cupón">
                   <Input
                     value={newCouponCode}
-                    onChange={(event) => setNewCouponCode(event.target.value.toLocaleUpperCase("es-AR"))}
+                    onChange={(event) =>
+                      setNewCouponCode(event.target.value.toLocaleUpperCase("es-AR"))
+                    }
                     maxLength={32}
                     placeholder="EJ: BIENVENIDA"
                     disabled={loadingStoreSettings || savingPricingSettings || !currentStoreCode}
@@ -2083,7 +2343,9 @@ export function ProfessionalsManager() {
                 <Field label="Tipo de descuento">
                   <select
                     value={newCouponType}
-                    onChange={(event) => setNewCouponType(event.target.value as StoreDiscountCoupon["discountType"])}
+                    onChange={(event) =>
+                      setNewCouponType(event.target.value as StoreDiscountCoupon["discountType"])
+                    }
                     className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
                     disabled={loadingStoreSettings || savingPricingSettings || !currentStoreCode}
                   >
@@ -2129,9 +2391,9 @@ export function ProfessionalsManager() {
                         <p className="font-mono font-semibold text-gold">{coupon.code}</p>
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="text-xs text-muted-foreground">
-                          {coupon.discountType === "percent"
-                            ? `${coupon.discountValue}% de descuento`
-                            : `$${coupon.discountValue.toLocaleString("es-AR")} de descuento`}
+                            {coupon.discountType === "percent"
+                              ? `${coupon.discountValue}% de descuento`
+                              : `$${coupon.discountValue.toLocaleString("es-AR")} de descuento`}
                           </p>
                           <span
                             className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
@@ -2150,7 +2412,9 @@ export function ProfessionalsManager() {
                           size="sm"
                           variant="outline"
                           disabled={
-                            savingPricingSettings || loadingStoreSettings || couponOperation !== null
+                            savingPricingSettings ||
+                            loadingStoreSettings ||
+                            couponOperation !== null
                           }
                           onClick={() => toggleDiscountCoupon(index)}
                         >
@@ -2169,7 +2433,9 @@ export function ProfessionalsManager() {
                           size="sm"
                           variant="destructive"
                           disabled={
-                            savingPricingSettings || loadingStoreSettings || couponOperation !== null
+                            savingPricingSettings ||
+                            loadingStoreSettings ||
+                            couponOperation !== null
                           }
                           onClick={() => deleteDiscountCoupon(index)}
                         >
@@ -2183,7 +2449,9 @@ export function ProfessionalsManager() {
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-muted-foreground">Todavía no hay cupones configurados.</p>
+                <p className="text-sm text-muted-foreground">
+                  Todavía no hay cupones configurados.
+                </p>
               )}
             </div>
 
@@ -2191,20 +2459,27 @@ export function ProfessionalsManager() {
               <div>
                 <h3 className="font-semibold">Ajuste por método de pago</h3>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Podés sumar un recargo o aplicar un descuento porcentual. “Sin ajuste” mantiene
-                  el precio publicado.
+                  Podés sumar un recargo o aplicar un descuento porcentual. “Sin ajuste” mantiene el
+                  precio publicado.
                 </p>
               </div>
               <div className="grid gap-4 md:grid-cols-3">
-                {([
-                  ["efectivo", "Efectivo"],
-                  ["transferencia", "Transferencia bancaria"],
-                  ["tarjeta o mercado pago", "Tarjeta / Mercado Pago"],
-                ] as const).map(([method, label]) => {
-                  const adjustment =
-                    storeSettings.paymentPriceAdjustments[method] ?? { mode: "none", percent: 0 };
+                {(
+                  [
+                    ["efectivo", "Efectivo"],
+                    ["transferencia", "Transferencia bancaria"],
+                    ["tarjeta o mercado pago", "Tarjeta / Mercado Pago"],
+                  ] as const
+                ).map(([method, label]) => {
+                  const adjustment = storeSettings.paymentPriceAdjustments[method] ?? {
+                    mode: "none",
+                    percent: 0,
+                  };
                   return (
-                    <div key={method} className="space-y-3 rounded-xl border border-border bg-card p-3">
+                    <div
+                      key={method}
+                      className="space-y-3 rounded-xl border border-border bg-card p-3"
+                    >
                       <h4 className="font-medium">{label}</h4>
                       <Field label="Acción">
                         <select
@@ -2217,7 +2492,9 @@ export function ProfessionalsManager() {
                             });
                           }}
                           className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
-                          disabled={loadingStoreSettings || savingPricingSettings || !currentStoreCode}
+                          disabled={
+                            loadingStoreSettings || savingPricingSettings || !currentStoreCode
+                          }
                         >
                           <option value="none">Sin ajuste</option>
                           <option value="discount">Descuento</option>
@@ -3014,7 +3291,12 @@ export function ProfessionalsManager() {
                 </>
               )}
               <DialogFooter>
-                <Button type="button" variant="outline" disabled={movingImage} onClick={closeImageEditor}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={movingImage}
+                  onClick={closeImageEditor}
+                >
                   Cancelar
                 </Button>
                 <Button
@@ -3024,6 +3306,39 @@ export function ProfessionalsManager() {
                   onClick={() => void saveImageEditorPosition()}
                 >
                   {movingImage ? "Guardando…" : "Guardar"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+          <Dialog open={storeQrDialogOpen} onOpenChange={setStoreQrDialogOpen}>
+            <DialogContent className="sm:max-w-sm">
+              <DialogHeader>
+                <DialogTitle>QR para {currentStoreName}</DialogTitle>
+                <DialogDescription>
+                  Escaneá este código para abrir el enlace público de la sucursal y reservar un
+                  turno.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="flex justify-center rounded-xl bg-white p-4">
+                <QRCodeCanvas
+                  ref={storeQrCanvasRef}
+                  value={storeBookingUrl}
+                  size={256}
+                  level="H"
+                  includeMargin
+                  title={`Código QR de ${currentStoreName}`}
+                />
+              </div>
+              <p className="break-all text-center text-xs text-muted-foreground">
+                {storeBookingUrl}
+              </p>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  className="bg-gold text-primary-foreground hover:bg-gold-soft"
+                  onClick={downloadStoreQrCode}
+                >
+                  Descargar QR
                 </Button>
               </DialogFooter>
             </DialogContent>

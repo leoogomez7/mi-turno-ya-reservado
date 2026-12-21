@@ -51,11 +51,6 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
-    plugins: [
-      tanstackStart({ router: { autoCodeSplitting: true } }),
-      react(),
-      tsconfigPaths(),
-      tailwindcss(),
-    ],
+    plugins: [tanstackStart(), react(), tsconfigPaths(), tailwindcss()],
   };
 });

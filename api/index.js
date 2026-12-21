@@ -61,7 +61,7 @@ async function serveSeoFile(req, res, pathname) {
 
   try {
     const stores = await listPublicSitemapStores();
-    const locations = new Set([`${origin}/`, `${origin}/reserva`]);
+    const locations = new Set([`${origin}/`]);
     for (const store of stores) {
       const slug = storeSlug(store.name);
       if (slug)

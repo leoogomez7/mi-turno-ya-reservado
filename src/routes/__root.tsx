@@ -6,6 +6,7 @@ import {
   useRouter,
   HeadContent,
   Scripts,
+  useRouterState,
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -175,11 +176,14 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const isPublicStoreLanding = useRouterState({
+    select: (state) => state.matches.some((match) => match.routeId === "/$storeSlug/$storeCode"),
+  });
 
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <CloudDataBootstrap>
+        <CloudDataBootstrap bypassLoading={isPublicStoreLanding}>
           <div className="flex min-h-screen flex-col">
             <div className="flex-1">
               <Outlet />
@@ -203,7 +207,13 @@ function RootComponent() {
   );
 }
 
-function CloudDataBootstrap({ children }: { children: ReactNode }) {
+function CloudDataBootstrap({
+  children,
+  bypassLoading,
+}: {
+  children: ReactNode;
+  bypassLoading: boolean;
+}) {
   const { configured, isAuthenticated, isLoading, user, role, getIdToken, setVerifiedRole } =
     useAppAuth();
   const [readyFor, setReadyFor] = useState<string | null>(null);
@@ -329,6 +339,7 @@ function CloudDataBootstrap({ children }: { children: ReactNode }) {
     );
   }
   if (ready) return <>{children}</>;
+  if (bypassLoading) return <>{children}</>;
 
   return (
     <LoadingScreen

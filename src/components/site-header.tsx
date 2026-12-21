@@ -257,10 +257,7 @@ export function SiteHeader() {
                   </SheetDescription>
                 </div>
               </SheetHeader>
-              <nav
-                aria-label="Navegación principal"
-                className="flex flex-col gap-1 py-3 text-sm"
-              >
+              <nav aria-label="Navegación principal" className="flex flex-col gap-1 py-3 text-sm">
                 {role === "admin" && (
                   <div className="mb-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-xl border border-gold/30 bg-gold/5 px-3 py-2 text-xs leading-5">
                     <span className="text-muted-foreground">Sucursal</span>

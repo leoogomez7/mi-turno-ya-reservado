@@ -52,7 +52,11 @@ export function hasScheduleConfiguration(professional: Professional) {
 
 export function isProfessionalAvailableOnDate(professional: Professional, date: Date) {
   const schedule = getScheduleForDate(professional, date);
-  if (schedule) return !schedule.closed && generateSlotsFromSchedule(schedule).length > 0;
+  if (schedule)
+    return (
+      !schedule.closed &&
+      generateSlotsFromSchedule(schedule, professional.slotIntervalMinutes).length > 0
+    );
   if (hasScheduleConfiguration(professional)) return false;
   return professional.availableSlots.length > 0;
 }
@@ -68,13 +72,18 @@ export function getUpcomingScheduleDates(professional: Professional) {
     .sort((a, b) => a.parsed.getTime() - b.parsed.getTime());
 }
 
-export function generateSlotsFromSchedule(scheduleDay: ProfessionalScheduleDate) {
+export function generateSlotsFromSchedule(
+  scheduleDay: ProfessionalScheduleDate,
+  slotIntervalMinutes = 15,
+) {
   const startMatch = scheduleDay.start.match(/^(\d{2}):(\d{2})$/);
   const endMatch = scheduleDay.end.match(/^(\d{2}):(\d{2})$/);
   if (!startMatch || !endMatch) return [];
 
   let current = Number(startMatch[1]) * 60 + Number(startMatch[2]);
   const end = Number(endMatch[1]) * 60 + Number(endMatch[2]);
+  const interval =
+    Number.isInteger(slotIntervalMinutes) && slotIntervalMinutes > 0 ? slotIntervalMinutes : 15;
   if (current >= end) return [];
 
   const slots: string[] = [];
@@ -82,7 +91,7 @@ export function generateSlotsFromSchedule(scheduleDay: ProfessionalScheduleDate)
     slots.push(
       `${String(Math.floor(current / 60)).padStart(2, "0")}:${String(current % 60).padStart(2, "0")}`,
     );
-    current += 15;
+    current += interval;
   }
   return slots;
 }
@@ -90,7 +99,9 @@ export function generateSlotsFromSchedule(scheduleDay: ProfessionalScheduleDate)
 export function getAvailableSlotsForDate(professional: Professional, date: Date) {
   const scheduleDay = getScheduleForDate(professional, date);
   if (scheduleDay) {
-    return scheduleDay.closed ? [] : generateSlotsFromSchedule(scheduleDay);
+    return scheduleDay.closed
+      ? []
+      : generateSlotsFromSchedule(scheduleDay, professional.slotIntervalMinutes);
   }
   return professional.availableSlots;
 }
@@ -110,7 +121,8 @@ export function getAvailableSlotCapacities(
 ) {
   if (duration <= 0) return [];
   const dateSlots = getAvailableSlotsForDate(professional, date);
-  const capacity = getScheduleForDate(professional, date)?.capacity ?? 1;
+  const schedule = getScheduleForDate(professional, date);
+  const capacity = professional.fullDayBooking ? 1 : (schedule?.capacity ?? 1);
   const targetDate = format(date, "yyyy-MM-dd");
   const relevantBookings = bookings.filter(
     (booking) =>
@@ -120,15 +132,20 @@ export function getAvailableSlotCapacities(
       (!storeCode || booking.storeCode === storeCode) &&
       booking.status !== "cancelled",
   );
+  if (professional.fullDayBooking && relevantBookings.length > 0) return [];
+  const scheduleEnd = schedule
+    ? Number(schedule.end.slice(0, 2)) * 60 + Number(schedule.end.slice(3, 5))
+    : null;
 
   return dateSlots.flatMap((time) => {
     const [hours, minutes] = time.split(":").map(Number);
     const start = hours * 60 + minutes;
     const end = start + duration;
+    if (scheduleEnd !== null && end > scheduleEnd) return [];
     let available = capacity;
     for (let minute = start; minute < end; minute += 15) {
       const segment = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
-      if (!dateSlots.includes(segment)) return [];
+      if (!schedule && !dateSlots.includes(segment)) return [];
       const overlapping = relevantBookings.filter((booking) => {
         const [bookingHours, bookingMinutes] = booking.time.split(":").map(Number);
         const bookingStart = bookingHours * 60 + bookingMinutes;
@@ -161,6 +178,8 @@ export interface Professional {
   services: ProfessionalService[];
   scheduleDates?: ProfessionalScheduleDate[];
   weeklySchedule?: ProfessionalWeeklySchedule[];
+  slotIntervalMinutes?: number;
+  fullDayBooking?: boolean;
   isTest?: boolean;
 }
 

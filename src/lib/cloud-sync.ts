@@ -110,7 +110,11 @@ let cloudMutationRevision = 0;
 let cloudRefreshInFlight: Promise<void> | null = null;
 const reservationStoreCache = new Map<
   string,
-  { promise: Promise<ReservationStoreResult>; result: ReservationStoreResult | null; loadedAt: number }
+  {
+    promise: Promise<ReservationStoreResult>;
+    result: ReservationStoreResult | null;
+    loadedAt: number;
+  }
 >();
 
 function dispatchCloudReady() {
@@ -539,11 +543,7 @@ export async function validateStoreCoupon(code: string, requestedStoreCode: stri
     storeCode: string;
     coupon?: StoreDiscountCoupon;
     activeCoupons: StoreDiscountCoupon[];
-  }>(
-    "POST",
-    { action: "validate-store-coupon", code },
-    requestedStoreCode,
-  );
+  }>("POST", { action: "validate-store-coupon", code }, requestedStoreCode);
 }
 
 export async function updateStoreLogo(logo: string) {
@@ -906,12 +906,7 @@ export function loadReservationStore(
 ) {
   const normalizedCode = storeCode.trim().toUpperCase();
   const cached = reservationStoreCache.get(normalizedCode);
-  if (
-    !forceRefresh &&
-    cached &&
-    cached.result &&
-    Date.now() - cached.loadedAt <= 30_000
-  ) {
+  if (!forceRefresh && cached && cached.result && Date.now() - cached.loadedAt <= 30_000) {
     return Promise.resolve(cached.result);
   }
   if (cached && !cached.result) return cached.promise;

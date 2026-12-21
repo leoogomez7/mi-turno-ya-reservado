@@ -79,12 +79,7 @@ import { noIndexMeta } from "@/lib/seo";
 
 function WhatsAppIcon({ className }: { className?: string }) {
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className={className}
-    >
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className={className}>
       <path d="M12.04 2a9.86 9.86 0 0 0-8.48 14.89L2 22l5.28-1.38A9.93 9.93 0 1 0 12.04 2Zm0 18.02a8.1 8.1 0 0 1-4.13-1.13l-.3-.18-3.13.82.84-3.05-.2-.32a8.08 8.08 0 1 1 6.92 3.86Zm4.44-6.06c-.24-.12-1.43-.7-1.65-.78-.22-.08-.38-.12-.54.12-.16.24-.62.78-.76.94-.14.16-.28.18-.52.06-.24-.12-1.01-.37-1.93-1.18-.71-.63-1.19-1.41-1.33-1.65-.14-.24-.02-.37.1-.49.1-.1.24-.28.36-.42.12-.14.16-.24.24-.4.08-.16.04-.3-.02-.42-.06-.12-.54-1.3-.74-1.78-.2-.47-.4-.4-.54-.4h-.46c-.16 0-.42.06-.64.3-.22.24-.84.82-.84 2s.86 2.32.98 2.48c.12.16 1.69 2.58 4.1 3.62.57.25 1.02.4 1.37.51.58.18 1.11.16 1.53.1.47-.07 1.43-.58 1.63-1.14.2-.56.2-1.04.14-1.14-.06-.1-.22-.16-.46-.28Z" />
     </svg>
   );
@@ -383,9 +378,7 @@ function MyBookingsPage() {
     const policy = cancellationPolicyFor(booking);
     if (
       !cancelledByProfessional &&
-      (policy?.noRefunds ||
-        policy?.allowRefunds === false ||
-        (policy?.refundPercent ?? 100) <= 0)
+      (policy?.noRefunds || policy?.allowRefunds === false || (policy?.refundPercent ?? 100) <= 0)
     ) {
       toast.error("La política de esta sucursal no permite devolver pagos.");
       return;
@@ -540,7 +533,8 @@ function MyBookingsPage() {
         current.map((item) => (item.id === booking.id ? result.booking : item)),
       );
       toast.success(
-        result.booking.clientCancellationRefundEligible && hasUnresolvedPaymentReport(result.booking)
+        result.booking.clientCancellationRefundEligible &&
+          hasUnresolvedPaymentReport(result.booking)
           ? "Turno cancelado. No podrás borrarlo hasta que el profesional revise el pago informado."
           : "Turno cancelado. El horario quedó disponible y el profesional recibió el aviso.",
       );
@@ -739,11 +733,13 @@ function MyBookingsPage() {
         getBookingArchiveLabel(booking, currentTime, "client"),
     )
     .sort(compareBookingsByAppointmentRecency);
-  const visibleBookings = bookings.filter(
-    (booking) =>
-      !booking.clientPermanentlyDeletedAt &&
-      !getBookingArchiveLabel(booking, currentTime, "client"),
-  ).sort(compareBookingsByAppointmentRecency);
+  const visibleBookings = bookings
+    .filter(
+      (booking) =>
+        !booking.clientPermanentlyDeletedAt &&
+        !getBookingArchiveLabel(booking, currentTime, "client"),
+    )
+    .sort(compareBookingsByAppointmentRecency);
   const normalizeSearch = (value: string) =>
     value
       .trim()
@@ -907,8 +903,7 @@ function MyBookingsPage() {
                 const isActiveBooking =
                   booking.status === "confirmed" || booking.status === "pending-payment";
                 const cancelledClientPayment = isEligibleCancelledClientPayment(booking);
-                const needsPaymentAcknowledgement =
-                  requiresClientPaymentAcknowledgement(booking);
+                const needsPaymentAcknowledgement = requiresClientPaymentAcknowledgement(booking);
                 const hasPaymentReport =
                   Boolean(booking.paymentReportedAt) || booking.paymentStatus === "approved";
                 const refundRequestTooLate =
@@ -926,9 +921,7 @@ function MyBookingsPage() {
                     booking.customer.paymentMethod ?? "",
                   );
                 const canRequestPaymentCancellation =
-                  (isActiveBooking ||
-                    cancelledByProfessional ||
-                    cancelledClientPayment) &&
+                  (isActiveBooking || cancelledByProfessional || cancelledClientPayment) &&
                   canRequestPaymentRefund(booking) &&
                   !refundNotAllowed &&
                   (booking.cancelledBy === "professional" ||
@@ -975,14 +968,17 @@ function MyBookingsPage() {
                       <Badge variant="outline" className="border-gold/30 text-gold">
                         Pago · {paymentMethodLabel}
                       </Badge>
-                      {booking.paymentAdjustmentMode && booking.paymentAdjustmentMode !== "none" && (
-                        <Badge variant="outline" className="border-emerald-300 text-emerald-400">
-                          {booking.paymentAdjustmentMode === "discount" ? "Descuento" : "Recargo"} por pago · {booking.paymentAdjustmentPercent ?? 0}%
-                        </Badge>
-                      )}
+                      {booking.paymentAdjustmentMode &&
+                        booking.paymentAdjustmentMode !== "none" && (
+                          <Badge variant="outline" className="border-emerald-300 text-emerald-400">
+                            {booking.paymentAdjustmentMode === "discount" ? "Descuento" : "Recargo"}{" "}
+                            por pago · {booking.paymentAdjustmentPercent ?? 0}%
+                          </Badge>
+                        )}
                       {booking.couponCode && (
                         <Badge variant="outline" className="border-emerald-300 text-emerald-400">
-                          Cupón {booking.couponCode} · −${(booking.couponDiscountAmount ?? 0).toLocaleString("es-AR")}
+                          Cupón {booking.couponCode} · −$
+                          {(booking.couponDiscountAmount ?? 0).toLocaleString("es-AR")}
                         </Badge>
                       )}
                       <Badge
@@ -996,8 +992,8 @@ function MyBookingsPage() {
                         {professionalCancellationNeedsRefund
                           ? "Devolución 100% por cancelación del profesional"
                           : refundNotAllowed
-                          ? "Política devolución - No"
-                          : `Política devolución - ${refundPercent}% - Hasta ${refundWindowMinutes} minutos`}
+                            ? "Política devolución - No"
+                            : `Política devolución - ${refundPercent}% - Hasta ${refundWindowMinutes} minutos`}
                       </Badge>
                       {(booking.status === "pending-payment" ||
                         booking.paymentStatus === "pending" ||
@@ -1524,8 +1520,8 @@ function MyBookingsPage() {
                       {professionalCancellationNeedsRefund
                         ? "Devolución 100% por cancelación del profesional"
                         : refundNotAllowed
-                        ? "Política devolución - No"
-                        : `Política devolución - ${refundPercent}% - Hasta ${refundWindowMinutes} minutos`}
+                          ? "Política devolución - No"
+                          : `Política devolución - ${refundPercent}% - Hasta ${refundWindowMinutes} minutos`}
                     </Badge>
                     <div className="mt-3 flex flex-wrap justify-end gap-2">
                       <Button
@@ -1568,10 +1564,7 @@ function MyBookingsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <Dialog
-        open={viewingStore !== null}
-        onOpenChange={(open) => !open && setViewingStore(null)}
-      >
+      <Dialog open={viewingStore !== null} onOpenChange={(open) => !open && setViewingStore(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           {viewingStore && (
             <>
@@ -1663,9 +1656,7 @@ function MyBookingsPage() {
                   (professional) => professional.storeCode === viewingStore.code,
                 ) && (
                   <div>
-                    <p className="text-xs uppercase tracking-wider text-muted-foreground">
-                      Equipo
-                    </p>
+                    <p className="text-xs uppercase tracking-wider text-muted-foreground">Equipo</p>
                     <p className="mt-1 font-medium">
                       {professionals
                         .filter((professional) => professional.storeCode === viewingStore.code)
@@ -1715,9 +1706,9 @@ function MyBookingsPage() {
                 : paymentBooking?.paymentCancellationStatus
                   ? "Solicitud enviada"
                   : paymentBooking && canRequestPaymentRefund(paymentBooking)
-                      ? (paymentBooking.status === "cancelled" &&
-                          (paymentBooking.cancelledBy === "professional" ||
-                            isEligibleCancelledClientPayment(paymentBooking)))
+                    ? paymentBooking.status === "cancelled" &&
+                      (paymentBooking.cancelledBy === "professional" ||
+                        isEligibleCancelledClientPayment(paymentBooking))
                       ? "Solicitar devolución"
                       : "Cancelar turno y solicitar devolución"
                     : "Confirmar pago"}
@@ -1733,7 +1724,7 @@ function MyBookingsPage() {
                       ? "El profesional canceló el turno, por lo que corresponde devolver el 100% del pago. Enviá tus datos para que gestione la devolución."
                       : isEligibleCancelledClientPayment(paymentBooking)
                         ? "El turno ya está cancelado. El profesional confirmó que recibió el pago informado; enviá tus datos para solicitar la devolución según la política."
-                      : "Al enviar la solicitud, el turno se cancelará y el horario quedará disponible. El profesional recibirá el aviso para gestionar la devolución."
+                        : "Al enviar la solicitud, el turno se cancelará y el horario quedará disponible. El profesional recibirá el aviso para gestionar la devolución."
                     : "Revisá el método de pago elegido y seleccioná cómo querés continuar."}
             </DialogDescription>
           </DialogHeader>
@@ -1813,8 +1804,7 @@ function MyBookingsPage() {
                     {cancelledByProfessional
                       ? "Devolución por cancelación del profesional"
                       : "Política de devolución"}
-                    : {percent}% · Importe estimado: $
-                    {amount.toLocaleString("es-AR")}.
+                    : {percent}% · Importe estimado: ${amount.toLocaleString("es-AR")}.
                   </p>
                 );
               })()}
@@ -1830,7 +1820,12 @@ function MyBookingsPage() {
                     : "Al enviar la solicitud, el turno se cancela y el horario queda disponible; recibirás un aviso cuando el profesional confirme la devolución."}
               </p>
               <label className="grid gap-2 text-muted-foreground">
-                <span>Seleccionar CBU/Alias {paymentBooking.customer.paymentMethod === "tarjeta o mercado pago" ? "(alternativa)" : ""}</span>
+                <span>
+                  Seleccionar CBU/Alias{" "}
+                  {paymentBooking.customer.paymentMethod === "tarjeta o mercado pago"
+                    ? "(alternativa)"
+                    : ""}
+                </span>
                 <select
                   value={refundDestinationType}
                   onChange={(event) => {

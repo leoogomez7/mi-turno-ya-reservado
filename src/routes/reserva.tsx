@@ -1,11 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { BookPage } from "./book";
+import { noIndexMeta } from "@/lib/seo";
 
 export const Route = createFileRoute("/reserva")({
   head: () => ({
     meta: [
       { title: "Reservar turno" },
-      { name: "robots", content: "index, follow" },
+      noIndexMeta,
       {
         name: "description",
         content:

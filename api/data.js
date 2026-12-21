@@ -92,22 +92,14 @@ function hasPaymentReportedOrApproved(booking) {
 }
 
 function requiresRefundResolution(booking) {
-  if (
-    booking.status !== "cancelled" ||
-    booking.paymentCancellationStatus === "refunded"
-  ) {
+  if (booking.status !== "cancelled" || booking.paymentCancellationStatus === "refunded") {
     return false;
   }
-  if (booking.cancelledBy === "professional")
-    return hasPaymentReportedOrApproved(booking);
+  if (booking.cancelledBy === "professional") return hasPaymentReportedOrApproved(booking);
   if (booking.paymentStatus !== "approved") return false;
-  if (booking.cancelledBy === "client")
-    return booking.clientCancellationRefundEligible === true;
+  if (booking.cancelledBy === "client") return booking.clientCancellationRefundEligible === true;
   const policy = booking.cancellationPolicyAtBooking;
-  return (
-    !policy ||
-    (!policy.noRefunds && policy.allowRefunds && Number(policy.refundPercent) > 0)
-  );
+  return !policy || (!policy.noRefunds && policy.allowRefunds && Number(policy.refundPercent) > 0);
 }
 
 function canDeleteBooking(booking) {
@@ -693,7 +685,8 @@ function validateStoreSettings(value) {
   settings.discountCoupons = [];
   for (const coupon of discountCoupons) {
     if (!coupon || typeof coupon !== "object" || Array.isArray(coupon)) return null;
-    const code = typeof coupon.code === "string" ? coupon.code.trim().toLocaleUpperCase("es-AR") : "";
+    const code =
+      typeof coupon.code === "string" ? coupon.code.trim().toLocaleUpperCase("es-AR") : "";
     if (
       !/^[\p{L}\d_-]{3,32}$/u.test(code) ||
       couponCodes.has(code) ||
@@ -872,7 +865,7 @@ function calculateBookingPricing(servicePrices, paymentMethod, settings, couponC
   const methods = ["efectivo", "transferencia", "tarjeta o mercado pago"];
   const configured = settings.paymentPriceAdjustments ?? {};
   const adjustment = methods.includes(paymentMethod)
-    ? configured[paymentMethod] ?? { mode: "none", percent: 0 }
+    ? (configured[paymentMethod] ?? { mode: "none", percent: 0 })
     : { mode: "none", percent: 0 };
   const basePrice = servicePrices.reduce((sum, price) => sum + Math.round(Number(price)), 0);
   const adjustedSubtotal = servicePrices.reduce((sum, price) => {
@@ -883,7 +876,8 @@ function calculateBookingPricing(servicePrices, paymentMethod, settings, couponC
       return sum + Math.round(numericPrice * (1 + adjustment.percent / 100));
     return sum + Math.round(numericPrice);
   }, 0);
-  const normalizedCode = typeof couponCode === "string" ? couponCode.trim().toLocaleUpperCase("es-AR") : "";
+  const normalizedCode =
+    typeof couponCode === "string" ? couponCode.trim().toLocaleUpperCase("es-AR") : "";
   const coupon = normalizedCode
     ? (settings.discountCoupons ?? []).find(
         (item) => item.active && item.code.toLocaleUpperCase("es-AR") === normalizedCode,
@@ -1131,6 +1125,74 @@ export async function listPublicSitemapStores() {
         Boolean(String(row.code ?? "").trim()),
     )
     .map((row) => ({ code: String(row.code), name: String(row.name) }));
+}
+
+export async function getPublicStoreLandingData(storeCode) {
+  const normalizedCode = normalizeStoreCode(storeCode);
+  if (!normalizedCode) return null;
+
+  const db = await database();
+  const storeResult = await db.execute({
+    sql: `SELECT code, name, owner_id, settings, logo, subscription_expires_at
+      FROM stores WHERE upper(code) = ?`,
+    args: [normalizedCode],
+  });
+  const row = storeResult.rows[0];
+  if (
+    !row ||
+    String(row.owner_id) === "legacy" ||
+    !isSubscriptionActive(row.subscription_expires_at)
+  ) {
+    return null;
+  }
+
+  const professionalResult = await db.execute({
+    sql: "SELECT id, value FROM professionals WHERE substr(id, 1, ?) = ? ORDER BY updated_at DESC",
+    args: [normalizedCode.length + 1, `${normalizedCode}:`],
+  });
+  const settings = parseStoreSettings(row.settings);
+
+  return {
+    store: {
+      code: String(row.code),
+      name: String(row.name),
+      logo: typeof row.logo === "string" ? row.logo : "",
+      settings: {
+        address: settings.address,
+        description: settings.description,
+        googleMapsUrl: settings.googleMapsUrl,
+        googleReviewUrl: settings.googleReviewUrl,
+        googleRating: settings.googleRating,
+        googleReviewCount: settings.googleReviewCount,
+        coverImage: settings.coverImage,
+        whatsapp: settings.whatsapp,
+        instagram: settings.instagram,
+      },
+    },
+    professionals: professionalResult.rows.map((professionalRow) => {
+      const professional = JSON.parse(String(professionalRow.value));
+      return {
+        id: String(professionalRow.id).slice(normalizedCode.length + 1),
+        name: typeof professional.name === "string" ? professional.name : "",
+        specialty: typeof professional.specialty === "string" ? professional.specialty : "",
+        services: Array.isArray(professional.services)
+          ? professional.services.flatMap((service) => {
+              if (!service || typeof service !== "object") return [];
+              const name = typeof service.name === "string" ? service.name.trim() : "";
+              if (!name) return [];
+              return [
+                {
+                  id: typeof service.id === "string" ? service.id : name,
+                  name,
+                  duration: Number.isFinite(service.duration) ? service.duration : 0,
+                  price: Number.isFinite(service.price) ? service.price : 0,
+                },
+              ];
+            })
+          : [],
+      };
+    }),
+  };
 }
 
 export function subscriptionPromoDiscountPercent(code) {
@@ -1576,9 +1638,12 @@ async function persistBookingUpdate(db, bookingId, previousValue, booking, notic
       args: [JSON.stringify(booking), bookingId, previousValue],
     });
     if (!update.rowsAffected)
-      throw Object.assign(new Error("El turno cambió en otra operación. Actualizá e intentá de nuevo."), {
-        statusCode: 409,
-      });
+      throw Object.assign(
+        new Error("El turno cambió en otra operación. Actualizá e intentá de nuevo."),
+        {
+          statusCode: 409,
+        },
+      );
     if (notice) await persistNotification(transaction, notice);
     await transaction.commit();
   } catch (error) {
@@ -1618,10 +1683,7 @@ function describeAdminBookingChange(previous, next) {
       `El profesional modificó el turno para ${next.date} a las ${next.time}.`,
     ];
   }
-  if (
-    previous.paymentReportDecision !== "not-paid" &&
-    next.paymentReportDecision === "not-paid"
-  ) {
+  if (previous.paymentReportDecision !== "not-paid" && next.paymentReportDecision === "not-paid") {
     return [
       "payment_not_received",
       "Pago no recibido",
@@ -1771,8 +1833,7 @@ async function updateAdminBooking(db, user, body) {
         );
       }
       const appointmentAt =
-        /^\d{4}-\d{2}-\d{2}$/.test(previous.date) &&
-        /^([01]\d|2[0-3]):[0-5]\d$/.test(previous.time)
+        /^\d{4}-\d{2}-\d{2}$/.test(previous.date) && /^([01]\d|2[0-3]):[0-5]\d$/.test(previous.time)
           ? Date.parse(`${previous.date}T${previous.time}:00-03:00`)
           : Number.NaN;
       if (!Number.isFinite(appointmentAt) || appointmentAt <= Date.now()) {
@@ -1812,11 +1873,7 @@ async function updateAdminBooking(db, user, body) {
         statusCode: 409,
       });
     }
-    if (
-      booking.status === "cancelled" &&
-      !patch.cancelledBy &&
-      !cancelledClientPaymentReport
-    ) {
+    if (booking.status === "cancelled" && !patch.cancelledBy && !cancelledClientPaymentReport) {
       booking.cancelledBy = "professional";
     }
 
@@ -1864,8 +1921,7 @@ async function updateAdminBooking(db, user, body) {
         services.map((service) => service.price),
         booking.pricingPolicyAtBooking ?? { discountCoupons: [], paymentPriceAdjustments: {} },
       );
-      if (pricing.error)
-        throw Object.assign(new Error(pricing.error), { statusCode: 409 });
+      if (pricing.error) throw Object.assign(new Error(pricing.error), { statusCode: 409 });
       const availabilityError = await validateBookingAvailability(
         transaction,
         booking,
@@ -1880,9 +1936,12 @@ async function updateAdminBooking(db, user, body) {
       args: [JSON.stringify(booking), bookingId],
     });
     if (!updated.rowsAffected)
-      throw Object.assign(new Error("El turno cambió en otra operación. Actualizá e intentá de nuevo."), {
-        statusCode: 409,
-      });
+      throw Object.assign(
+        new Error("El turno cambió en otra operación. Actualizá e intentá de nuevo."),
+        {
+          statusCode: 409,
+        },
+      );
     const change = describeAdminBookingChange(previous, booking);
     if (change) {
       const notice = notificationForClient(booking, change[0], change[1], change[2]);
@@ -1928,6 +1987,19 @@ async function saveProfessionalRecords(db, records, deleteIds, storeCode) {
         throw Object.assign(new Error("Hay un registro con identificador inválido."), {
           statusCode: 400,
         });
+      if (
+        record.slotIntervalMinutes !== undefined &&
+        (!Number.isInteger(record.slotIntervalMinutes) ||
+          record.slotIntervalMinutes < 1 ||
+          record.slotIntervalMinutes > 1440)
+      )
+        throw Object.assign(new Error("El intervalo entre turnos no es válido."), {
+          statusCode: 400,
+        });
+      if (record.fullDayBooking !== undefined && typeof record.fullDayBooking !== "boolean")
+        throw Object.assign(new Error("La configuración de día completo no es válida."), {
+          statusCode: 400,
+        });
       record.storeCode = storeCode;
       const databaseId = storedRecordId(storeCode, id);
       const storedResult = await transaction.execute({
@@ -1945,6 +2017,39 @@ async function saveProfessionalRecords(db, records, deleteIds, storeCode) {
 
       if (priorProfessional) {
         const bookingsResult = await transaction.execute("SELECT id, value FROM bookings");
+        if (record.fullDayBooking === true && priorProfessional.fullDayBooking !== true) {
+          const dailyReservations = new Map();
+          for (const row of bookingsResult.rows) {
+            const booking = JSON.parse(String(row.value));
+            const appointmentAt = Date.parse(`${booking.date}T${booking.time}:00-03:00`);
+            if (
+              booking.barberId !== id ||
+              normalizeStoreCode(booking.storeCode) !== storeCode ||
+              booking.status === "cancelled" ||
+              !Number.isFinite(appointmentAt) ||
+              appointmentAt <= Date.now()
+            )
+              continue;
+            dailyReservations.set(booking.date, (dailyReservations.get(booking.date) ?? 0) + 1);
+          }
+          const holdsResult = await transaction.execute({
+            sql: `SELECT date FROM booking_slot_holds
+              WHERE store_code = ? AND barber_id = ? AND expires_at > ?`,
+            args: [storeCode, id, Date.now()],
+          });
+          for (const hold of holdsResult.rows) {
+            const date = String(hold.date);
+            dailyReservations.set(date, (dailyReservations.get(date) ?? 0) + 1);
+          }
+          const conflictingDate = [...dailyReservations].find(([, count]) => count > 1)?.[0];
+          if (conflictingDate)
+            throw Object.assign(
+              new Error(
+                `No se puede activar “día completo”: ya hay más de un turno futuro reservado para el ${conflictingDate}. Reprogramá o cancelá los turnos antes de cambiar esta opción.`,
+              ),
+              { statusCode: 409 },
+            );
+        }
         const now = Date.now();
         const affectedBookings = [];
         for (const row of bookingsResult.rows) {
@@ -2063,14 +2168,19 @@ function bookingCapacityForDate(professional, date) {
   return Number.isInteger(capacity) && capacity >= 1 && capacity <= 20 ? capacity : 1;
 }
 
-function scheduleSlots(schedule) {
+function scheduleSlots(schedule, professional) {
   const start = /^([0-2]\d):([0-5]\d)$/.exec(schedule.start);
   const end = /^([0-2]\d):([0-5]\d)$/.exec(schedule.end);
   if (!start || !end) return null;
   const firstMinute = Number(start[1]) * 60 + Number(start[2]);
   const endMinute = Number(end[1]) * 60 + Number(end[2]);
+  const configuredInterval = Number(professional?.slotIntervalMinutes ?? 15);
+  const interval =
+    Number.isInteger(configuredInterval) && configuredInterval >= 1 && configuredInterval <= 1440
+      ? configuredInterval
+      : 15;
   const slots = [];
-  for (let minute = firstMinute; minute + 15 <= endMinute; minute += 15) {
+  for (let minute = firstMinute; minute + 15 <= endMinute; minute += interval) {
     slots.push(
       `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`,
     );
@@ -2082,7 +2192,7 @@ function bookingFitsProfessionalSchedule(professional, booking) {
   const schedule = scheduleForDate(professional, booking.date);
   if (!schedule) return (professional.availableSlots ?? []).includes(booking.time);
   if (schedule.closed) return false;
-  const generated = scheduleSlots(schedule);
+  const generated = scheduleSlots(schedule, professional);
   if (!generated || !generated.slots.includes(booking.time)) return false;
   const [hours, minutes] = String(booking.time).split(":").map(Number);
   const startMinute = hours * 60 + minutes;
@@ -2097,6 +2207,7 @@ async function hasBookingConflict(
   capacity = 1,
   bookingId = "",
   holdId = "",
+  fullDayBooking = false,
 ) {
   const existingResult = await db.execute({
     sql: `SELECT json_extract(value, '$.time') AS time,
@@ -2123,6 +2234,7 @@ async function hasBookingConflict(
       holdId,
     ],
   });
+  if (fullDayBooking && existingResult.rows.length > 0) return true;
   const [hours, minutes] = String(booking.time).split(":").map(Number);
   const startMinute = hours * 60 + minutes;
   const existingBookings = existingResult.rows.map((row) => {
@@ -2224,7 +2336,7 @@ async function validateBookingAvailability(db, booking, storeCode, bookingId = "
   let scheduleEnd = null;
   if (schedule) {
     if (schedule.closed) return "El profesional no trabaja en esa fecha.";
-    const generated = scheduleSlots(schedule);
+    const generated = scheduleSlots(schedule, professional);
     if (!generated) return "El horario del profesional no es válido.";
     allowedSlots = generated.slots;
     scheduleEnd = generated.endMinute;
@@ -2243,6 +2355,7 @@ async function validateBookingAvailability(db, booking, storeCode, bookingId = "
     bookingCapacityForDate(professional, booking.date),
     bookingId,
     holdId,
+    professional.fullDayBooking === true,
   );
   return hasConflict
     ? "Ese horario acaba de ser reservado o completó sus lugares disponibles. Elegí otro horario."
@@ -2253,10 +2366,12 @@ function validBookingSlotHoldId(value) {
   return typeof value === "string" && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value);
 }
 
-function slotTimeFitsDuration(slots, time, duration) {
-  const allowedSlots = new Set(slots);
+function slotTimeFitsDuration(slots, time, duration, scheduleEnd = null) {
+  if (!slots.includes(time)) return false;
   const [hours, minutes] = time.split(":").map(Number);
   const start = hours * 60 + minutes;
+  if (scheduleEnd !== null) return start + duration <= scheduleEnd;
+  const allowedSlots = new Set(slots);
   for (let minute = start; minute < start + duration; minute += 15) {
     const slot = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
     if (!allowedSlots.has(slot)) return false;
@@ -2320,10 +2435,7 @@ async function claimBookingSlot(db, body, storeCode) {
         WHERE stores.code = ?`,
       args: [storedRecordId(storeCode, barberId), storeCode],
     });
-    if (
-      !eligibility.rows[0] ||
-      !isSubscriptionActive(eligibility.rows[0].subscription_expires_at)
-    )
+    if (!eligibility.rows[0] || !isSubscriptionActive(eligibility.rows[0].subscription_expires_at))
       throw Object.assign(new Error("La sucursal no tiene un plan activo para aceptar reservas."), {
         statusCode: 403,
       });
@@ -2349,12 +2461,13 @@ async function claimBookingSlot(db, body, storeCode) {
     }
 
     const schedule = scheduleForDate(professional, date);
+    const generated = schedule && !schedule.closed ? scheduleSlots(schedule, professional) : null;
     const slots = schedule
       ? schedule.closed
         ? []
-        : (scheduleSlots(schedule)?.slots ?? [])
+        : (generated?.slots ?? [])
       : (professional.availableSlots ?? []);
-    if (!slotTimeFitsDuration(slots, time, duration))
+    if (!slotTimeFitsDuration(slots, time, duration, generated?.endMinute ?? null))
       throw Object.assign(
         new Error("Ese horario ya no está disponible para los servicios elegidos."),
         { statusCode: 409 },
@@ -2370,7 +2483,17 @@ async function claimBookingSlot(db, body, storeCode) {
       duration,
     };
     const capacity = bookingCapacityForDate(professional, date);
-    if (await hasBookingConflict(transaction, booking, storeCode, capacity, "", holdId)) {
+    if (
+      await hasBookingConflict(
+        transaction,
+        booking,
+        storeCode,
+        professional.fullDayBooking ? 1 : capacity,
+        "",
+        holdId,
+        professional.fullDayBooking === true,
+      )
+    ) {
       throw Object.assign(
         new Error("Ese horario acaba de ser reservado. Elegí otro horario disponible."),
         { statusCode: 409 },
@@ -2652,9 +2775,7 @@ export default async function handler(request, response) {
       ].includes(body?.action)
     ) {
       if (!user)
-        return response
-          .status(401)
-          .json({ error: "Iniciá sesión para activar notificaciones." });
+        return response.status(401).json({ error: "Iniciá sesión para activar notificaciones." });
       if (!user.emailVerified)
         return response
           .status(403)
@@ -2691,12 +2812,7 @@ export default async function handler(request, response) {
           let endpointHash = "";
           try {
             const url = new URL(endpoint);
-            if (
-              url.protocol !== "https:" ||
-              url.username ||
-              url.password ||
-              endpoint.length > 4096
-            )
+            if (url.protocol !== "https:" || url.username || url.password || endpoint.length > 4096)
               throw new Error("Endpoint inválido.");
             endpointHash = createHash("sha256").update(url.href, "utf8").digest("hex");
           } catch {
@@ -2768,7 +2884,9 @@ export default async function handler(request, response) {
         const code =
           typeof body.code === "string" ? body.code.trim().toLocaleUpperCase("es-AR") : "";
         if (!storeCode)
-          return response.status(400).json({ error: "Elegí una sucursal antes de validar el cupón." });
+          return response
+            .status(400)
+            .json({ error: "Elegí una sucursal antes de validar el cupón." });
         if (!/^[\p{L}\d_-]{3,32}$/u.test(code))
           return response.status(200).json({
             valid: false,
@@ -2780,13 +2898,16 @@ export default async function handler(request, response) {
           sql: "SELECT settings, subscription_expires_at FROM stores WHERE code = ?",
           args: [storeCode],
         });
-        if (!storeResult.rows[0] || !isSubscriptionActive(storeResult.rows[0].subscription_expires_at))
-          return response.status(404).json({ error: "La sucursal no está disponible para reservas." });
+        if (
+          !storeResult.rows[0] ||
+          !isSubscriptionActive(storeResult.rows[0].subscription_expires_at)
+        )
+          return response
+            .status(404)
+            .json({ error: "La sucursal no está disponible para reservas." });
         const settings = parseStoreSettings(storeResult.rows[0].settings);
         const activeCoupons = settings.discountCoupons.filter((coupon) => coupon.active);
-        const coupon = activeCoupons.find(
-          (item) => item.code.toLocaleUpperCase("es-AR") === code,
-        );
+        const coupon = activeCoupons.find((item) => item.code.toLocaleUpperCase("es-AR") === code);
         return response.status(200).json({
           valid: Boolean(coupon),
           storeCode,
@@ -2894,9 +3015,9 @@ export default async function handler(request, response) {
         return response.status(200).json({ booking });
       } catch (error) {
         console.error("No se pudo archivar el turno", error);
-        return response
-          .status(Number.isInteger(error?.statusCode) ? error.statusCode : 500)
-          .json({ error: error instanceof Error ? error.message : "No se pudo archivar el turno." });
+        return response.status(Number.isInteger(error?.statusCode) ? error.statusCode : 500).json({
+          error: error instanceof Error ? error.message : "No se pudo archivar el turno.",
+        });
       }
     }
     if (user && body?.action === "restore-archived-booking") {
@@ -2949,9 +3070,9 @@ export default async function handler(request, response) {
         return response.status(200).json({ booking });
       } catch (error) {
         console.error("No se pudo restaurar el turno", error);
-        return response
-          .status(Number.isInteger(error?.statusCode) ? error.statusCode : 500)
-          .json({ error: error instanceof Error ? error.message : "No se pudo restaurar el turno." });
+        return response.status(Number.isInteger(error?.statusCode) ? error.statusCode : 500).json({
+          error: error instanceof Error ? error.message : "No se pudo restaurar el turno.",
+        });
       }
     }
     if (user && body?.action === "permanently-delete-archived-booking") {
@@ -3019,14 +3140,10 @@ export default async function handler(request, response) {
         return response.status(200).json({ ok: true, booking });
       } catch (error) {
         console.error("No se pudo borrar definitivamente el turno", error);
-        return response
-          .status(Number.isInteger(error?.statusCode) ? error.statusCode : 500)
-          .json({
-            error:
-              error instanceof Error
-                ? error.message
-                : "No se pudo borrar definitivamente el turno.",
-          });
+        return response.status(Number.isInteger(error?.statusCode) ? error.statusCode : 500).json({
+          error:
+            error instanceof Error ? error.message : "No se pudo borrar definitivamente el turno.",
+        });
       }
     }
     if (
@@ -3163,10 +3280,7 @@ export default async function handler(request, response) {
           .json({ error: "No se pudieron cargar o actualizar las notificaciones." });
       }
     }
-    if (
-      user &&
-      body?.action === "get-admin-bookings"
-    ) {
+    if (user && body?.action === "get-admin-bookings") {
       try {
         if (!user.emailVerified)
           return response
@@ -3516,7 +3630,9 @@ export default async function handler(request, response) {
             professional.services?.find((service) => service.id === serviceId),
           );
           if (services.some((service) => !service))
-            return response.status(409).json({ error: "Uno de los servicios ya no está disponible." });
+            return response
+              .status(409)
+              .json({ error: "Uno de los servicios ya no está disponible." });
           const candidate = {
             ...booking,
             customer: { ...booking.customer, paymentMethod },
@@ -3673,7 +3789,10 @@ export default async function handler(request, response) {
             const pricing = applyBookingPricing(
               candidate,
               services.map((service) => service.price),
-              booking.pricingPolicyAtBooking ?? { discountCoupons: [], paymentPriceAdjustments: {} },
+              booking.pricingPolicyAtBooking ?? {
+                discountCoupons: [],
+                paymentPriceAdjustments: {},
+              },
             );
             if (pricing.error) {
               await transaction.rollback();
@@ -3772,12 +3891,9 @@ export default async function handler(request, response) {
         return response.status(200).json({ booking });
       } catch (error) {
         console.error("No se pudieron gestionar los turnos del cliente", error);
-        return response
-          .status(Number.isInteger(error?.statusCode) ? error.statusCode : 500)
-          .json({
-            error:
-              error instanceof Error ? error.message : "No se pudieron gestionar tus turnos.",
-          });
+        return response.status(Number.isInteger(error?.statusCode) ? error.statusCode : 500).json({
+          error: error instanceof Error ? error.message : "No se pudieron gestionar tus turnos.",
+        });
       }
     }
     if (user && body?.action === "admin-confirm-booking-refund") {
@@ -3831,11 +3947,9 @@ export default async function handler(request, response) {
         return response.status(200).json({ booking });
       } catch (error) {
         console.error("No se pudo confirmar la devolución del turno", error);
-        return response
-          .status(Number.isInteger(error?.statusCode) ? error.statusCode : 500)
-          .json({
-            error: error instanceof Error ? error.message : "No se pudo confirmar la devolución.",
-          });
+        return response.status(Number.isInteger(error?.statusCode) ? error.statusCode : 500).json({
+          error: error instanceof Error ? error.message : "No se pudo confirmar la devolución.",
+        });
       }
     }
     if (user && (body?.action === "get-client-profile" || body?.action === "save-client-profile")) {
@@ -4706,9 +4820,10 @@ export default async function handler(request, response) {
       } catch (error) {
         console.error("No se pudieron guardar los datos de la sucursal", error);
         return response.status(Number.isInteger(error?.statusCode) ? error.statusCode : 500).json({
-          error: error instanceof Error
-            ? error.message
-            : "No se pudieron guardar los datos de la sucursal.",
+          error:
+            error instanceof Error
+              ? error.message
+              : "No se pudieron guardar los datos de la sucursal.",
         });
       }
     }
@@ -4883,9 +4998,7 @@ export default async function handler(request, response) {
         console.error("No se pudo guardar el logo de la sucursal", error);
         return response.status(Number.isInteger(error?.statusCode) ? error.statusCode : 500).json({
           error:
-            error instanceof Error
-              ? error.message
-              : "No se pudo guardar el logo de la sucursal.",
+            error instanceof Error ? error.message : "No se pudo guardar el logo de la sucursal.",
         });
       }
     }
@@ -4933,9 +5046,10 @@ export default async function handler(request, response) {
       } catch (error) {
         console.error("No se pudieron guardar los datos de contacto", error);
         return response.status(Number.isInteger(error?.statusCode) ? error.statusCode : 500).json({
-          error: error instanceof Error
-            ? error.message
-            : "No se pudieron guardar los datos de contacto.",
+          error:
+            error instanceof Error
+              ? error.message
+              : "No se pudieron guardar los datos de contacto.",
         });
       }
     }
@@ -5015,9 +5129,7 @@ export default async function handler(request, response) {
           .json({ error: "Esta sucursal no tiene un plan activo para aceptar reservas." });
       booking.storeCode = storeCode;
       const storeSettings = parseStoreSettings(storeResult.rows[0].settings);
-      booking.cancellationPolicyAtBooking = snapshotCancellationPolicy(
-        storeSettings,
-      );
+      booking.cancellationPolicyAtBooking = snapshotCancellationPolicy(storeSettings);
       if (!professionalResult.rows[0])
         return response
           .status(400)
@@ -5065,7 +5177,9 @@ export default async function handler(request, response) {
         submittedPrice !== pricing.totalPrice
       ) {
         return response.status(400).json({
-          error: pricing.error || "El precio o la duración del turno ya cambió. Volvé a seleccionar el servicio.",
+          error:
+            pricing.error ||
+            "El precio o la duración del turno ya cambió. Volvé a seleccionar el servicio.",
         });
       }
 
@@ -5075,7 +5189,7 @@ export default async function handler(request, response) {
       if (schedule) {
         if (schedule.closed)
           return response.status(400).json({ error: "El profesional no trabaja en esa fecha." });
-        const generated = scheduleSlots(schedule);
+        const generated = scheduleSlots(schedule, professional);
         if (!generated)
           return response.status(400).json({ error: "El horario del profesional no es válido." });
         allowedSlots = generated.slots;
@@ -5145,6 +5259,25 @@ export default async function handler(request, response) {
               )
             ) >= ?
           )
+          AND (
+            ? = 0 OR (
+              NOT EXISTS (
+                SELECT 1 FROM bookings AS daily_booking
+                WHERE upper(json_extract(daily_booking.value, '$.storeCode')) = ?
+                  AND json_extract(daily_booking.value, '$.barberId') = ?
+                  AND json_extract(daily_booking.value, '$.date') = ?
+                  AND json_extract(daily_booking.value, '$.status') <> 'cancelled'
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM booking_slot_holds AS daily_hold
+                WHERE daily_hold.store_code = ?
+                  AND daily_hold.barber_id = ?
+                  AND daily_hold.date = ?
+                  AND daily_hold.hold_id <> ?
+                  AND daily_hold.expires_at > ?
+              )
+            )
+          )
           AND NOT EXISTS (
             SELECT 1 FROM booking_slot_holds AS own_hold
             WHERE own_hold.hold_id = ? AND own_hold.expires_at > ?
@@ -5167,6 +5300,15 @@ export default async function handler(request, response) {
             slotHoldId,
             Date.now(),
             bookingCapacityForDate(professional, booking.date),
+            professional.fullDayBooking === true ? 1 : 0,
+            storeCode,
+            booking.barberId,
+            booking.date,
+            storeCode,
+            booking.barberId,
+            booking.date,
+            slotHoldId,
+            Date.now(),
             slotHoldId,
             Date.now(),
             storeCode,
@@ -5223,7 +5365,9 @@ export default async function handler(request, response) {
       body.deleteIds.length > 2000 ||
       body.deleteIds.some((id) => typeof id !== "string" || !id || id.length > 200))
   ) {
-    return response.status(400).json({ error: "La lista de registros para eliminar no es válida." });
+    return response
+      .status(400)
+      .json({ error: "La lista de registros para eliminar no es válida." });
   }
   const deleteIds = [...new Set(body.deleteIds ?? [])];
   let role = "client";
@@ -5373,9 +5517,12 @@ export default async function handler(request, response) {
               transaction,
               record,
               storeCode,
-              bookingCapacityForDate(professionalForCapacity, record.date),
+              professionalForCapacity.fullDayBooking
+                ? 1
+                : bookingCapacityForDate(professionalForCapacity, record.date),
               id,
               slotHoldId,
+              professionalForCapacity.fullDayBooking === true,
             )
           ) {
             await transaction.rollback();
@@ -5548,9 +5695,12 @@ export default async function handler(request, response) {
                 transaction,
                 record,
                 storeCode,
-                bookingCapacityForDate(professionalForCapacity, record.date),
+                professionalForCapacity.fullDayBooking
+                  ? 1
+                  : bookingCapacityForDate(professionalForCapacity, record.date),
                 id,
                 slotHoldId,
+                professionalForCapacity.fullDayBooking === true,
               )
             ) {
               await transaction.rollback();

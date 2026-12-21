@@ -91,8 +91,7 @@ export function compareBookingsByAppointmentRecency(a: Booking, b: Booking) {
   };
   const aUpdatedAt = updatedAtTimestamp(a);
   const bUpdatedAt = updatedAtTimestamp(b);
-  if (Number.isFinite(aUpdatedAt) && Number.isFinite(bUpdatedAt))
-    return bUpdatedAt - aUpdatedAt;
+  if (Number.isFinite(aUpdatedAt) && Number.isFinite(bUpdatedAt)) return bUpdatedAt - aUpdatedAt;
   return (b.updatedAt ?? b.createdAt).localeCompare(a.updatedAt ?? a.createdAt);
 }
 
@@ -129,21 +128,14 @@ export function requiresClientPaymentAcknowledgement(booking: Booking) {
 }
 
 export function requiresRefundResolution(booking: Booking) {
-  if (
-    booking.status !== "cancelled" ||
-    booking.paymentCancellationStatus === "refunded"
-  ) {
+  if (booking.status !== "cancelled" || booking.paymentCancellationStatus === "refunded") {
     return false;
   }
   if (booking.cancelledBy === "professional") return hasPaymentReportedOrApproved(booking);
   if (booking.paymentStatus !== "approved") return false;
-  if (booking.cancelledBy === "client")
-    return booking.clientCancellationRefundEligible === true;
+  if (booking.cancelledBy === "client") return booking.clientCancellationRefundEligible === true;
   const policy = booking.cancellationPolicyAtBooking;
-  return (
-    !policy ||
-    (!policy.noRefunds && policy.allowRefunds && policy.refundPercent > 0)
-  );
+  return !policy || (!policy.noRefunds && policy.allowRefunds && policy.refundPercent > 0);
 }
 
 export function canDeleteBooking(booking: Booking) {

@@ -24,12 +24,10 @@ export function paymentAdjustmentFor(
   return adjustments?.[method] ?? { mode: "none", percent: 0 };
 }
 
-export function adjustedServicePrice(
-  price: number,
-  adjustment: PaymentPriceAdjustment,
-) {
+export function adjustedServicePrice(price: number, adjustment: PaymentPriceAdjustment) {
   if (adjustment.mode === "none" || adjustment.percent <= 0) return Math.round(price);
-  const factor = adjustment.mode === "discount" ? 1 - adjustment.percent / 100 : 1 + adjustment.percent / 100;
+  const factor =
+    adjustment.mode === "discount" ? 1 - adjustment.percent / 100 : 1 + adjustment.percent / 100;
   return Math.max(0, Math.round(price * factor));
 }
 

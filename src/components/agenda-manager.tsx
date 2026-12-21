@@ -795,14 +795,17 @@ export function AgendaManager() {
                       <Badge variant="outline" className="border-gold/30 text-gold">
                         Pago · {paymentMethodLabel}
                       </Badge>
-                      {booking.paymentAdjustmentMode && booking.paymentAdjustmentMode !== "none" && (
-                        <Badge variant="outline" className="border-emerald-300 text-emerald-400">
-                          {booking.paymentAdjustmentMode === "discount" ? "Descuento" : "Recargo"} por pago · {booking.paymentAdjustmentPercent ?? 0}%
-                        </Badge>
-                      )}
+                      {booking.paymentAdjustmentMode &&
+                        booking.paymentAdjustmentMode !== "none" && (
+                          <Badge variant="outline" className="border-emerald-300 text-emerald-400">
+                            {booking.paymentAdjustmentMode === "discount" ? "Descuento" : "Recargo"}{" "}
+                            por pago · {booking.paymentAdjustmentPercent ?? 0}%
+                          </Badge>
+                        )}
                       {booking.couponCode && (
                         <Badge variant="outline" className="border-emerald-300 text-emerald-400">
-                          Cupón {booking.couponCode} · −${(booking.couponDiscountAmount ?? 0).toLocaleString("es-AR")}
+                          Cupón {booking.couponCode} · −$
+                          {(booking.couponDiscountAmount ?? 0).toLocaleString("es-AR")}
                         </Badge>
                       )}
                       <Badge
@@ -816,8 +819,8 @@ export function AgendaManager() {
                         {professionalCancellationNeedsRefund
                           ? "Devolución 100% por cancelación del profesional"
                           : refundNotAllowed
-                          ? "Política devolución - No"
-                          : `Política devolución - ${refundPercent}% - Hasta ${refundWindowMinutes} minutos`}
+                            ? "Política devolución - No"
+                            : `Política devolución - ${refundPercent}% - Hasta ${refundWindowMinutes} minutos`}
                       </Badge>
                       {booking.isTest && (
                         <Badge variant="outline" className="border-emerald-300 text-emerald-400">
@@ -1321,9 +1324,7 @@ export function AgendaManager() {
                       )
                     }
                   >
-                    {processingBookingId === selectedBooking?.id
-                      ? "Procesando..."
-                      : "Sí pagó"}
+                    {processingBookingId === selectedBooking?.id ? "Procesando..." : "Sí pagó"}
                   </Button>
                   <Button
                     disabled={processingBookingId !== null}
@@ -1345,9 +1346,7 @@ export function AgendaManager() {
                       )
                     }
                   >
-                    {processingBookingId === selectedBooking?.id
-                      ? "Procesando..."
-                      : "No pagó"}
+                    {processingBookingId === selectedBooking?.id ? "Procesando..." : "No pagó"}
                   </Button>
                 </div>
               )}

@@ -150,9 +150,7 @@ function stepForPath(pathname: string) {
 function useReservationFavicon(storeLogo?: string) {
   useEffect(() => {
     const favicons = Array.from(
-      document.querySelectorAll<HTMLLinkElement>(
-        'link[rel="icon"], link[rel="shortcut icon"]',
-      ),
+      document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]'),
     );
     if (!favicons.length) return;
 
@@ -340,7 +338,9 @@ export function BookPage() {
   const [couponError, setCouponError] = useState("");
   const [verifiedCoupon, setVerifiedCoupon] = useState<StoreDiscountCoupon | null>(null);
   const [couponStoreCode, setCouponStoreCode] = useState("");
-  const [serverActiveCoupons, setServerActiveCoupons] = useState<StoreDiscountCoupon[] | null>(null);
+  const [serverActiveCoupons, setServerActiveCoupons] = useState<StoreDiscountCoupon[] | null>(
+    null,
+  );
   const [validatingCoupon, setValidatingCoupon] = useState(false);
   const [currentTime, setCurrentTime] = useState(() => Date.now());
   const [claimingSlot, setClaimingSlot] = useState(false);
@@ -970,8 +970,7 @@ export function BookPage() {
       couponStoreCode !== selectedStoreCode ||
       normalizeCouponCode(coupon.code) !== normalizeCouponCode(verifiedCoupon.code),
   );
-  if (verifiedCoupon && couponStoreCode === selectedStoreCode)
-    pricingCoupons.push(verifiedCoupon);
+  if (verifiedCoupon && couponStoreCode === selectedStoreCode) pricingCoupons.push(verifiedCoupon);
   const appliedCoupon =
     couponStoreCode === selectedStoreCode && verifiedCoupon?.code === appliedCouponCode
       ? verifiedCoupon
@@ -1696,9 +1695,7 @@ Observaciones: ${customer.notes || "Ninguna"}`;
         <SiteHeader />
         <main className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6">
           <section className="mx-auto w-full max-w-2xl rounded-3xl border border-gold/30 bg-card p-6 text-center sm:p-8">
-            <h1 className="font-display text-2xl font-semibold">
-              La sucursal no está habilitada
-            </h1>
+            <h1 className="font-display text-2xl font-semibold">La sucursal no está habilitada</h1>
             <p className="mt-3 text-muted-foreground">
               Para volver a recibir reservas, el responsable debe renovar el plan de la sucursal.
             </p>
@@ -1980,8 +1977,7 @@ Observaciones: ${customer.notes || "Ninguna"}`;
               bookings={reservationBookings}
               slotHolds={reservationSlotHolds}
               slotHoldsReady={
-                slotHoldsLoadedKey === slotHoldsQueryKey &&
-                Boolean(slotHoldsQueryKey)
+                slotHoldsLoadedKey === slotHoldsQueryKey && Boolean(slotHoldsQueryKey)
               }
               slotHoldsError={slotHoldsError}
               ownHoldId={slotHoldRef.current?.holdId ?? readReservationSlotHold()?.holdId ?? ""}
@@ -2075,11 +2071,7 @@ Observaciones: ${customer.notes || "Ninguna"}`;
           </div>
         )}
         <div className="mt-3 flex items-center justify-between gap-3">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={goBack}
-          >
+          <Button type="button" variant="ghost" onClick={goBack}>
             <ChevronLeft className="mr-1 h-4 w-4" /> Atrás
           </Button>
           {step < STEPS.length - 1 ? (
@@ -2739,16 +2731,20 @@ function StepDateTime({
   const dateKey = date ? format(date, "yyyy-MM-dd") : "";
   const slotsNeeded = Math.max(1, Math.ceil(duration / 15));
   const scheduleDay = date && professional ? getScheduleForDate(professional, date) : undefined;
-  const slotCapacity = scheduleDay?.capacity ?? 1;
+  const slotCapacity = professional?.fullDayBooking ? 1 : (scheduleDay?.capacity ?? 1);
   const slots = scheduleDay
     ? scheduleDay.closed
       ? []
-      : generateSlotsFromSchedule(scheduleDay)
+      : generateSlotsFromSchedule(scheduleDay, professional?.slotIntervalMinutes)
     : professionalSlots;
 
   function fitsSelectedDuration(slot: string): boolean {
     const [h, m] = slot.split(":").map(Number);
     const start = h * 60 + m;
+    if (scheduleDay) {
+      const end = Number(scheduleDay.end.slice(0, 2)) * 60 + Number(scheduleDay.end.slice(3, 5));
+      return start + duration <= end;
+    }
     for (let i = 0; i < slotsNeeded; i++) {
       const t = start + i * 15;
       const key = `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
@@ -2792,6 +2788,24 @@ function StepDateTime({
       const holdStart = holdHours * 60 + holdMinutes;
       return start < holdStart + hold.duration && holdStart < end;
     });
+    if (
+      professional?.fullDayBooking &&
+      (bookings.some(
+        (booking) =>
+          booking.date === dateKey &&
+          booking.barberId === barberId &&
+          booking.status !== "cancelled",
+      ) ||
+        slotHolds.some(
+          (hold) =>
+            hold.holdId !== ownHoldId &&
+            hold.date === dateKey &&
+            hold.barberId === barberId &&
+            hold.expiresAt > Date.now(),
+        ))
+    ) {
+      return 0;
+    }
     let maximumOverlapping = 0;
     for (let minute = start; minute < end; minute += 15) {
       const overlappingBookingsAtMinute = overlappingBookings.filter((booking) => {
@@ -2934,8 +2948,8 @@ function StepDateTime({
                       : claimingSlotTime === s
                         ? "Reservando..."
                         : blockedSlots.has(
-                            reservationSlotKey(storeCode, barberId, dateKey, duration, s),
-                          )
+                              reservationSlotKey(storeCode, barberId, dateKey, duration, s),
+                            )
                           ? "Ocupado"
                           : avail
                             ? `${remaining} disponible${remaining === 1 ? "" : "s"}`
@@ -3128,10 +3142,16 @@ function StepConfirm({
         {paymentAdjustmentMode !== "none" && paymentAdjustmentPercent > 0 && (
           <div className="flex items-center justify-between gap-3">
             <span className="text-muted-foreground">
-              {paymentAdjustmentMode === "discount" ? "Descuento" : "Recargo"} por método de pago ({paymentAdjustmentPercent}%)
+              {paymentAdjustmentMode === "discount" ? "Descuento" : "Recargo"} por método de pago (
+              {paymentAdjustmentPercent}%)
             </span>
-            <span className={paymentAdjustmentMode === "discount" ? "text-emerald-400" : "text-foreground"}>
-              {paymentAdjustmentMode === "discount" ? "−" : "+"}${Math.abs(paymentAdjustmentAmount).toLocaleString("es-AR")}
+            <span
+              className={
+                paymentAdjustmentMode === "discount" ? "text-emerald-400" : "text-foreground"
+              }
+            >
+              {paymentAdjustmentMode === "discount" ? "−" : "+"}$
+              {Math.abs(paymentAdjustmentAmount).toLocaleString("es-AR")}
             </span>
           </div>
         )}
