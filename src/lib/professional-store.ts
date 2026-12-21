@@ -181,14 +181,15 @@ export function getServiceRangesForDate(
   serviceId: string,
 ): ProfessionalServiceTimeRange[] {
   const service = professional.services.find((item) => item.id === serviceId);
-  if (!service?.isFullDay) return [];
+  if (!service) return [];
+  const usesRanges =
+    service.usesRanges ??
+    Boolean(service.ranges?.length || service.weeklyRanges?.length || service.dateRanges?.length);
+  if (!service.isFullDay && !usesRanges) return [];
 
   const dayWindow = getProfessionalDayWindow(professional, date);
   if (!dayWindow) return [];
 
-  const usesRanges =
-    service.usesRanges ??
-    Boolean(service.ranges?.length || service.weeklyRanges?.length || service.dateRanges?.length);
   const dateOverride = usesRanges
     ? service.dateRanges?.find((entry) => entry.date === format(date, "yyyy-MM-dd"))
     : undefined;
@@ -225,10 +226,17 @@ export function getServiceDurationForDate(
   time = "",
 ) {
   const services = professional.services.filter((service) => serviceIds.includes(service.id));
-  const fullDayService = services.find((service) => service.isFullDay);
-  if (fullDayService) {
+  const rangeService = services.find(
+    (service) =>
+      service.isFullDay ||
+      (service.usesRanges ??
+        Boolean(
+          service.ranges?.length || service.weeklyRanges?.length || service.dateRanges?.length,
+        )),
+  );
+  if (rangeService) {
     if (services.length !== 1) return 0;
-    const range = getServiceRangesForDate(professional, date, fullDayService.id).find(
+    const range = getServiceRangesForDate(professional, date, rangeService.id).find(
       (item) => item.start === time,
     );
     if (!range) return 0;

@@ -963,13 +963,36 @@ export function BookPage() {
   const isFullDayBooking = selectedServices.some(
     (service) => selectedServiceIds.includes(service.id) && service.isFullDay,
   );
-  const fullDayServiceId = selectedServices.find(
-    (service) => selectedServiceIds.includes(service.id) && service.isFullDay,
+  const hasSelectedRanges = selectedServices.some(
+    (service) =>
+      selectedServiceIds.includes(service.id) &&
+      (service.usesRanges ??
+        Boolean(
+          service.ranges?.length || service.weeklyRanges?.length || service.dateRanges?.length,
+        )),
+  );
+  const isRangeBooking = selectedServices.some(
+    (service) =>
+      selectedServiceIds.includes(service.id) &&
+      (service.isFullDay ||
+        (service.usesRanges ??
+          Boolean(
+            service.ranges?.length || service.weeklyRanges?.length || service.dateRanges?.length,
+          ))),
+  );
+  const rangeServiceId = selectedServices.find(
+    (service) =>
+      selectedServiceIds.includes(service.id) &&
+      (service.isFullDay ||
+        (service.usesRanges ??
+          Boolean(
+            service.ranges?.length || service.weeklyRanges?.length || service.dateRanges?.length,
+          ))),
   )?.id;
   const duration =
-    isFullDayBooking && date && selectedProfessional
+    isRangeBooking && date && selectedProfessional
       ? getServiceDurationForDate(selectedProfessional, date, selectedServiceIds, time)
-      : isFullDayBooking
+      : isRangeBooking
         ? 0
         : selectedServices.reduce(
             (total, service) =>
@@ -978,10 +1001,10 @@ export function BookPage() {
           );
   const serviceRanges = useMemo(
     () =>
-      isFullDayBooking && date && selectedProfessional && fullDayServiceId
-        ? getServiceRangesForDate(selectedProfessional, date, fullDayServiceId)
+      isRangeBooking && date && selectedProfessional && rangeServiceId
+        ? getServiceRangesForDate(selectedProfessional, date, rangeServiceId)
         : undefined,
-    [date, fullDayServiceId, isFullDayBooking, selectedProfessional],
+    [date, isRangeBooking, rangeServiceId, selectedProfessional],
   );
   const selectedServicePrices = selectedServices
     .filter((service) => selectedServiceIds.includes(service.id))
@@ -1118,7 +1141,7 @@ export function BookPage() {
 
   async function claimSelectedSlot(slot = time) {
     const selectedDuration =
-      isFullDayBooking && date && selectedProfessional
+      isRangeBooking && date && selectedProfessional
         ? getServiceDurationForDate(selectedProfessional, date, selectedServiceIds, slot)
         : duration;
     if (!date || !selectedProfessional || !selectedStoreCode || !slot || selectedDuration <= 0) {
@@ -1252,7 +1275,7 @@ export function BookPage() {
     selectedStore?.code,
     selectedStore?.name,
     selectedStoreCode,
-    isFullDayBooking,
+    isRangeBooking,
     serviceRanges,
     step,
     time,
@@ -2038,7 +2061,9 @@ Observaciones: ${customer.notes || "Ninguna"}`;
               barberId={barberId}
               duration={duration}
               isFullDayBooking={isFullDayBooking}
-              fullDayServiceId={fullDayServiceId}
+              isRangeBooking={isRangeBooking}
+              hasSelectedRanges={hasSelectedRanges}
+              rangeServiceId={rangeServiceId}
               currentTime={currentTime}
             />
           )}
@@ -2610,18 +2635,29 @@ function StepServices({
   const professionalServices = professional?.services ?? [];
   const toggle = (id: string) =>
     onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+  const hasConfiguredRanges = (service: Professional["services"][number]) =>
+    service.usesRanges ??
+    Boolean(service.ranges?.length || service.weeklyRanges?.length || service.dateRanges?.length);
+  const isRangeService = (service: Professional["services"][number]) =>
+    service.isFullDay || hasConfiguredRanges(service);
+  const includesRangeService = professionalServices.some(
+    (service) => value.includes(service.id) && isRangeService(service),
+  );
+  const includesRegularService = professionalServices.some(
+    (service) => value.includes(service.id) && !isRangeService(service),
+  );
   const includesFullDayService = professionalServices.some(
     (service) => value.includes(service.id) && service.isFullDay,
   );
-  const includesRegularService = professionalServices.some(
-    (service) => value.includes(service.id) && !service.isFullDay,
+  const includesConfiguredRanges = professionalServices.some(
+    (service) => value.includes(service.id) && hasConfiguredRanges(service),
   );
-  const selectedFullDayServiceId = professionalServices.find(
-    (service) => value.includes(service.id) && service.isFullDay,
+  const selectedRangeServiceId = professionalServices.find(
+    (service) => value.includes(service.id) && isRangeService(service),
   )?.id;
   const totalDur = professionalServices.reduce(
     (total, service) =>
-      total + (!includesFullDayService && value.includes(service.id) ? service.duration : 0),
+      total + (!includesRangeService && value.includes(service.id) ? service.duration : 0),
     0,
   );
   const totalPrice = professionalServices.reduce(
@@ -2663,8 +2699,8 @@ function StepServices({
             const selected = value.includes(s.id);
             const disabled =
               !selected &&
-              ((includesFullDayService && s.id !== selectedFullDayServiceId) ||
-                (includesRegularService && s.isFullDay));
+              ((includesRangeService && s.id !== selectedRangeServiceId) ||
+                (includesRegularService && isRangeService(s)));
             const displayedPrice = adjustedServicePrice(s.price, paymentAdjustment);
             return (
               <button
@@ -2681,7 +2717,9 @@ function StepServices({
                 <div>
                   <div className="font-medium">{s.name}</div>
                   <div className="text-xs text-muted-foreground">
-                    {s.isFullDay ? "Día completo · un turno por rango" : formatDuration(s.duration)}
+                    {s.isFullDay && <div>Día completo</div>}
+                    {hasConfiguredRanges(s) && <div>1 turno por rango</div>}
+                    {!s.isFullDay && !hasConfiguredRanges(s) && formatDuration(s.duration)}
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
@@ -2722,9 +2760,12 @@ function StepServices({
               {value.length} servicio{value.length > 1 ? "s" : ""} ·{" "}
             </span>
             <span className="font-medium">
-              {includesFullDayService
-                ? "Día completo · un turno por día"
-                : formatDuration(totalDur)}
+              {includesFullDayService && <span>Día completo</span>}
+              {includesFullDayService && includesConfiguredRanges && (
+                <span className="mx-1">·</span>
+              )}
+              {includesConfiguredRanges && <span>1 turno por rango</span>}
+              {!includesFullDayService && !includesConfiguredRanges && formatDuration(totalDur)}
             </span>
           </div>
           <div className="font-display text-xl font-semibold text-gold">
@@ -2745,7 +2786,9 @@ function StepDateTime({
   barberId,
   duration,
   isFullDayBooking,
-  fullDayServiceId,
+  isRangeBooking,
+  hasSelectedRanges,
+  rangeServiceId,
   professional,
   bookings,
   slotHolds,
@@ -2766,7 +2809,9 @@ function StepDateTime({
   barberId: string;
   duration: number;
   isFullDayBooking: boolean;
-  fullDayServiceId?: string;
+  isRangeBooking: boolean;
+  hasSelectedRanges: boolean;
+  rangeServiceId?: string;
   professional?: Professional;
   bookings: Booking[];
   slotHolds: BookingSlotHold[];
@@ -2791,24 +2836,24 @@ function StepDateTime({
   const hasFullDayWindow = (day: Date) =>
     Boolean(
       professional &&
-      fullDayServiceId &&
-      getServiceRangesForDate(professional, day, fullDayServiceId).length > 0,
+      rangeServiceId &&
+      getServiceRangesForDate(professional, day, rangeServiceId).length > 0,
     );
   const days = hasWeeklySchedule
     ? Array.from({ length: 60 }, (_, i) => addDays(today, i)).filter(
         (day) =>
           professional &&
-          (isFullDayBooking
+          (isRangeBooking
             ? hasFullDayWindow(day)
             : isProfessionalAvailableOnDate(professional, day)),
       )
     : hasSpecificSchedule
       ? (scheduledDates
           ?.map((entry) => entry.parsed)
-          .filter((day) => !isFullDayBooking || hasFullDayWindow(day)) ?? [])
+          .filter((day) => !isRangeBooking || hasFullDayWindow(day)) ?? [])
       : professional?.availableSlots.length
         ? Array.from({ length: 21 }, (_, i) => addDays(today, i)).filter(
-            (day) => !isFullDayBooking || hasFullDayWindow(day),
+            (day) => !isRangeBooking || hasFullDayWindow(day),
           )
         : [];
   const professionalSlots = professional?.availableSlots ?? [];
@@ -2816,8 +2861,8 @@ function StepDateTime({
   const slotsNeeded = Math.max(1, Math.ceil(duration / 15));
   const scheduleDay = date && professional ? getScheduleForDate(professional, date) : undefined;
   const serviceRanges =
-    date && professional && isFullDayBooking && fullDayServiceId
-      ? getServiceRangesForDate(professional, date, fullDayServiceId)
+    date && professional && isRangeBooking && rangeServiceId
+      ? getServiceRangesForDate(professional, date, rangeServiceId)
       : [];
   function durationForSlot(slot: string) {
     const range = serviceRanges.find((item) => item.start === slot);
@@ -2826,8 +2871,8 @@ function StepDateTime({
     const end = Number(range.end.slice(0, 2)) * 60 + Number(range.end.slice(3, 5));
     return end - start;
   }
-  const slotCapacity = isFullDayBooking ? 1 : (scheduleDay?.capacity ?? 1);
-  const slots = isFullDayBooking
+  const slotCapacity = isRangeBooking ? 1 : (scheduleDay?.capacity ?? 1);
+  const slots = isRangeBooking
     ? serviceRanges.map((range) => range.start)
     : scheduleDay
       ? scheduleDay.closed
@@ -2836,7 +2881,7 @@ function StepDateTime({
       : professionalSlots;
 
   function fitsSelectedDuration(slot: string): boolean {
-    if (isFullDayBooking) return durationForSlot(slot) > 0;
+    if (isRangeBooking) return durationForSlot(slot) > 0;
     const [h, m] = slot.split(":").map(Number);
     const start = h * 60 + m;
     if (scheduleDay) {
@@ -2933,7 +2978,7 @@ function StepDateTime({
       <div className="gold-scrollbar -mx-1 flex gap-2 overflow-x-auto pb-3">
         {days.map((d) => {
           const scheduleForDay = professional ? getScheduleForDate(professional, d) : undefined;
-          const closed = isFullDayBooking
+          const closed = isRangeBooking
             ? !hasFullDayWindow(d)
             : scheduleForDay
               ? scheduleForDay.closed || generateSlotsFromSchedule(scheduleForDay).length === 0
@@ -2969,9 +3014,9 @@ function StepDateTime({
         Horario{" "}
         {date && (
           <span className="ml-2 normal-case text-muted-foreground/70">
-            {isFullDayBooking
-              ? `(${serviceRanges.length} rangos · una reserva por rango)`
-              : `(${formatDuration(duration)})`}
+            {isFullDayBooking && "(Día completo)"}
+            {hasSelectedRanges && ` (${serviceRanges.length} rangos · 1 turno por rango)`}
+            {!isFullDayBooking && !hasSelectedRanges && ` (${formatDuration(duration)})`}
           </span>
         )}
       </Label>
@@ -3029,7 +3074,15 @@ function StepDateTime({
                   !avail && "cursor-not-allowed opacity-25 line-through hover:border-border",
                 )}
               >
-                <span>{range ? `${range.start}–${range.end}` : s}</span>
+                <span>
+                  {hasSelectedRanges
+                    ? range
+                      ? `${range.start}–${range.end}`
+                      : s
+                    : isFullDayBooking
+                      ? "Día completo"
+                      : s}
+                </span>
                 <span className="text-[10px] font-normal opacity-75">
                   {slotPast
                     ? "Fuera de horario"
@@ -3048,9 +3101,11 @@ function StepDateTime({
                             )
                           ? "Ocupado"
                           : avail
-                            ? isFullDayBooking
-                              ? "Un turno en este rango"
-                              : `${remaining} disponible${remaining === 1 ? "" : "s"}`
+                            ? hasSelectedRanges
+                              ? "1 turno por rango"
+                              : isFullDayBooking
+                                ? "Día completo"
+                                : `${remaining} disponible${remaining === 1 ? "" : "s"}`
                             : "Completo"}
                 </span>
               </button>
@@ -3130,6 +3185,23 @@ function StepConfirm({
   const isFullDayReservation = serviceIds.some(
     (id) => professional?.services.find((service) => service.id === id)?.isFullDay,
   );
+  const rangeService = serviceIds
+    .map((id) => professional?.services.find((service) => service.id === id))
+    .find(
+      (service) =>
+        service &&
+        (service.isFullDay ||
+          (service.usesRanges ??
+            Boolean(
+              service.ranges?.length || service.weeklyRanges?.length || service.dateRanges?.length,
+            ))),
+    );
+  const selectedRange =
+    rangeService && professional
+      ? getServiceRangesForDate(professional, date, rangeService.id).find(
+          (range) => range.start === time,
+        )
+      : undefined;
   return (
     <div>
       <SectionTitle icon={Check} title="Paso 5" subtitle="Resumen de tu turno" />
@@ -3186,7 +3258,14 @@ function StepConfirm({
         <Row label="Profesional" value={professional?.name ?? "-"} />
         <Row label="Servicios" value={serviceNames || "-"} />
         <Row label="Fecha" value={format(date, "EEEE d 'de' MMMM, yyyy", { locale: es })} />
-        <Row label="Horario" value={time} />
+        <Row
+          label="Horario"
+          value={
+            selectedRange && !isFullDayReservation
+              ? `${selectedRange.start}–${selectedRange.end} (${formatDuration(duration)})`
+              : time
+          }
+        />
         <Row label="Método de pago" value={paymentMethodLabel(customer.paymentMethod)} />
         <Row
           label="Duración"

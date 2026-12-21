@@ -1003,18 +1003,18 @@ export function ProfessionalsManager() {
   async function saveServiceDraft() {
     if (savingService) return false;
     const name = serviceDraft.name.trim();
-    const rangesError =
-      serviceDraft.isFullDay && serviceDraft.usesRanges
-        ? getServiceRangesConfigurationError(
-            serviceDraft.weeklyRanges ?? [],
-            serviceDraft.dateRanges ?? [],
-            form,
-          )
-        : null;
+    const rangesError = serviceDraft.usesRanges
+      ? getServiceRangesConfigurationError(
+          serviceDraft.weeklyRanges ?? [],
+          serviceDraft.dateRanges ?? [],
+          form,
+        )
+      : null;
     if (
       !name ||
       rangesError ||
       (!serviceDraft.isFullDay &&
+        !serviceDraft.usesRanges &&
         (!Number.isInteger(serviceDraft.duration) ||
           serviceDraft.duration < 1 ||
           serviceDraft.duration > 1440)) ||
@@ -1031,7 +1031,7 @@ export function ProfessionalsManager() {
     const nextService = {
       ...serviceDraft,
       name,
-      duration: serviceDraft.isFullDay ? 0 : serviceDraft.duration,
+      duration: serviceDraft.isFullDay || serviceDraft.usesRanges ? 0 : serviceDraft.duration,
       ranges: undefined,
     };
     const nextForm = {
@@ -1051,19 +1051,6 @@ export function ProfessionalsManager() {
       return true;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo guardar el servicio.");
-      return false;
-    } finally {
-      setSavingService(false);
-    }
-  }
-
-  async function saveServiceRangesDraft() {
-    if (savingService) return false;
-    setSavingService(true);
-    try {
-      return await saveExistingProfessionalDraft(form, "Rangos del servicio guardados.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudieron guardar los rangos.");
       return false;
     } finally {
       setSavingService(false);
@@ -2598,20 +2585,7 @@ export function ProfessionalsManager() {
                   isFullDay={serviceDraft.isFullDay ?? false}
                   className="sm:col-span-2"
                   onDurationChange={(duration) => setServiceDraft({ ...serviceDraft, duration })}
-                  onFullDayChange={(isFullDay) =>
-                    setServiceDraft({
-                      ...serviceDraft,
-                      isFullDay,
-                      ...(isFullDay
-                        ? {}
-                        : {
-                            usesRanges: false,
-                            weeklyRanges: [],
-                            dateRanges: [],
-                            ranges: undefined,
-                          }),
-                    })
-                  }
+                  onFullDayChange={(isFullDay) => setServiceDraft({ ...serviceDraft, isFullDay })}
                 />
                 <ServiceRangesSelector
                   id={serviceDraft.id}
@@ -2620,14 +2594,12 @@ export function ProfessionalsManager() {
                   dateRanges={serviceDraft.dateRanges ?? []}
                   professional={form}
                   className="sm:col-span-2"
-                  saving={savingService}
-                  onSave={saveServiceDraft}
                   onCheckedChange={(usesRanges) =>
                     setServiceDraft({
                       ...serviceDraft,
                       usesRanges,
                       ...(usesRanges
-                        ? { isFullDay: true }
+                        ? {}
                         : { weeklyRanges: [], dateRanges: [], ranges: undefined }),
                     })
                   }
@@ -3029,19 +3001,7 @@ export function ProfessionalsManager() {
                             isFullDay={service.isFullDay ?? false}
                             className="sm:col-span-2"
                             onDurationChange={(duration) => updateService(index, { duration })}
-                            onFullDayChange={(isFullDay) =>
-                              updateService(index, {
-                                isFullDay,
-                                ...(isFullDay
-                                  ? {}
-                                  : {
-                                      usesRanges: false,
-                                      weeklyRanges: [],
-                                      dateRanges: [],
-                                      ranges: undefined,
-                                    }),
-                              })
-                            }
+                            onFullDayChange={(isFullDay) => updateService(index, { isFullDay })}
                           />
                           <ServiceRangesSelector
                             id={service.id}
@@ -3057,13 +3017,11 @@ export function ProfessionalsManager() {
                             dateRanges={service.dateRanges ?? []}
                             professional={form}
                             className="sm:col-span-2"
-                            saving={savingService}
-                            onSave={saveServiceRangesDraft}
                             onCheckedChange={(usesRanges) =>
                               updateService(index, {
                                 usesRanges,
                                 ...(usesRanges
-                                  ? { isFullDay: true }
+                                  ? {}
                                   : { weeklyRanges: [], dateRanges: [], ranges: undefined }),
                               })
                             }
@@ -3458,8 +3416,6 @@ function ServiceRangesSelector({
   dateRanges,
   professional,
   className,
-  saving,
-  onSave,
   onCheckedChange,
   onRangesChange,
 }: {
@@ -3469,8 +3425,6 @@ function ServiceRangesSelector({
   dateRanges: ProfessionalServiceDateRanges[];
   professional: Partial<Professional>;
   className?: string;
-  saving: boolean;
-  onSave: () => Promise<boolean>;
   onCheckedChange: (checked: boolean) => void;
   onRangesChange: (
     weeklyRanges: ProfessionalServiceWeeklyRanges[],
@@ -3478,25 +3432,39 @@ function ServiceRangesSelector({
   ) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [draftWeeklyRanges, setDraftWeeklyRanges] = useState(weeklyRanges);
+  const [draftDateRanges, setDraftDateRanges] = useState(dateRanges);
 
   function toggleRanges(enabled: boolean) {
     onCheckedChange(enabled);
     if (enabled) {
+      setDraftWeeklyRanges(weeklyRanges);
+      setDraftDateRanges(dateRanges);
       setOpen(true);
     } else {
       setOpen(false);
     }
   }
 
-  async function saveRanges() {
-    if (saving) return;
-    const error = getServiceRangesConfigurationError(weeklyRanges, dateRanges, professional);
+  function openRangeDialog() {
+    setDraftWeeklyRanges(weeklyRanges);
+    setDraftDateRanges(dateRanges);
+    setOpen(true);
+  }
+
+  function saveRanges() {
+    const error = getServiceRangesConfigurationError(
+      draftWeeklyRanges,
+      draftDateRanges,
+      professional,
+    );
     if (error) {
       toast.error(error);
       return;
     }
 
-    if (await onSave()) setOpen(false);
+    onRangesChange(draftWeeklyRanges, draftDateRanges);
+    setOpen(false);
   }
 
   return (
@@ -3512,7 +3480,7 @@ function ServiceRangesSelector({
         </Label>
       </div>
       {checked && (
-        <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+        <Button type="button" size="sm" variant="outline" onClick={openRangeDialog}>
           Configurar
         </Button>
       )}
@@ -3527,14 +3495,17 @@ function ServiceRangesSelector({
           </DialogHeader>
           <ServiceRangesFields
             id={id}
-            weeklyRanges={weeklyRanges}
-            dateRanges={dateRanges}
+            weeklyRanges={draftWeeklyRanges}
+            dateRanges={draftDateRanges}
             professional={professional}
-            onChange={onRangesChange}
+            onChange={(nextWeeklyRanges, nextDateRanges) => {
+              setDraftWeeklyRanges(nextWeeklyRanges);
+              setDraftDateRanges(nextDateRanges);
+            }}
           />
           <DialogFooter>
-            <Button type="button" disabled={saving} onClick={() => void saveRanges()}>
-              {saving ? "Guardando…" : "Guardar"}
+            <Button type="button" onClick={saveRanges}>
+              Guardar
             </Button>
           </DialogFooter>
         </DialogContent>

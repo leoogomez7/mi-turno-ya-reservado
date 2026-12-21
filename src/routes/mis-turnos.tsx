@@ -173,14 +173,21 @@ function MyBookingsPage() {
   const editingServices = editedServiceIds
     .map((id) => editingProfessional?.services.find((service) => service.id === id))
     .filter((service) => service !== undefined);
-  const editingIsFullDayBooking = editingServices.some((service) => service.isFullDay);
+  const editingIsRangeBooking = editingServices.some(
+    (service) =>
+      service.isFullDay ||
+      (service.usesRanges ??
+        Boolean(
+          service.ranges?.length || service.weeklyRanges?.length || service.dateRanges?.length,
+        )),
+  );
   const editingDate = editedDate ? parseISO(`${editedDate}T12:00:00`) : null;
   const editingDuration =
     editingProfessional && editingDate && !Number.isNaN(editingDate.getTime())
       ? getServiceDurationForDate(editingProfessional, editingDate, editedServiceIds, editedTime)
       : 0;
   const editingServiceRanges =
-    editingIsFullDayBooking && editingProfessional && editingDate
+    editingIsRangeBooking && editingProfessional && editingDate
       ? getServiceRangesForDate(editingProfessional, editingDate, editedServiceIds[0] ?? "")
       : undefined;
   const editingTotalPrice = editingServices.reduce((total, service) => total + service.price, 0);
@@ -188,7 +195,7 @@ function MyBookingsPage() {
     if (
       !editingProfessional ||
       editingServices.length !== editedServiceIds.length ||
-      (!editingIsFullDayBooking && !editingDuration) ||
+      (!editingIsRangeBooking && !editingDuration) ||
       !editedDate
     )
       return [];
@@ -216,7 +223,7 @@ function MyBookingsPage() {
     editingProfessional,
     editingServiceRanges,
     editingServices,
-    editingIsFullDayBooking,
+    editingIsRangeBooking,
     occupiedSlots,
     currentTime,
   ]);
@@ -876,10 +883,27 @@ function MyBookingsPage() {
                   .map((id) => professional?.services.find((service) => service.id === id)?.name)
                   .filter(Boolean)
                   .join(", ");
-                const isFullDayBooking = booking.serviceIds.some(
-                  (id) => professional?.services.find((service) => service.id === id)?.isFullDay,
+                const bookingServices = booking.serviceIds
+                  .map((id) => professional?.services.find((service) => service.id === id))
+                  .filter((service) => service !== undefined);
+                const isFullDayBooking = bookingServices.some((service) => service.isFullDay);
+                const rangeService = bookingServices.find(
+                  (service) =>
+                    service.isFullDay ||
+                    (service.usesRanges ??
+                      Boolean(
+                        service.ranges?.length ||
+                        service.weeklyRanges?.length ||
+                        service.dateRanges?.length,
+                      )),
                 );
                 const appointmentDate = parseISO(`${booking.date}T${booking.time}`);
+                const selectedRange =
+                  professional && rangeService
+                    ? getServiceRangesForDate(professional, appointmentDate, rangeService.id).find(
+                        (range) => range.start === booking.time,
+                      )
+                    : undefined;
                 const statusLabel =
                   booking.status === "completed"
                     ? "Asistió"
@@ -969,7 +993,11 @@ function MyBookingsPage() {
                         <div className="font-medium">{professional?.name ?? "Profesional"}</div>
                         <div className="text-sm text-muted-foreground">
                           {serviceNames || "Servicio"} ·{" "}
-                          {isFullDayBooking ? "Día completo" : formatDuration(booking.duration)}
+                          {isFullDayBooking
+                            ? "Día completo"
+                            : selectedRange
+                              ? `${selectedRange.start}–${selectedRange.end} (${formatDuration(booking.duration)})`
+                              : formatDuration(booking.duration)}
                         </div>
                         <button
                           type="button"
