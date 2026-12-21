@@ -51,6 +51,7 @@ import {
 import {
   formatDuration,
   getAvailableSlotCapacities,
+  isServiceFullDayForDate,
   getServiceRangesForDate,
   getServiceDurationForDate,
   isProfessionalAvailableOnDate,
@@ -886,7 +887,12 @@ function MyBookingsPage() {
                 const bookingServices = booking.serviceIds
                   .map((id) => professional?.services.find((service) => service.id === id))
                   .filter((service) => service !== undefined);
-                const isFullDayBooking = bookingServices.some((service) => service.isFullDay);
+                const appointmentDate = parseISO(`${booking.date}T${booking.time}`);
+                const isFullDayBooking = bookingServices.some(
+                  (service) =>
+                    professional &&
+                    isServiceFullDayForDate(professional, appointmentDate, service.id),
+                );
                 const rangeService = bookingServices.find(
                   (service) =>
                     service.isFullDay ||
@@ -897,7 +903,6 @@ function MyBookingsPage() {
                         service.dateRanges?.length,
                       )),
                 );
-                const appointmentDate = parseISO(`${booking.date}T${booking.time}`);
                 const selectedRange =
                   professional && rangeService
                     ? getServiceRangesForDate(professional, appointmentDate, rangeService.id).find(

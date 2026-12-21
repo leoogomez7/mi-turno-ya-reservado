@@ -20,6 +20,7 @@ import {
   formatDuration,
   getProfessionalServiceList,
   getServiceRangesForDate,
+  isServiceFullDayForDate,
 } from "@/lib/professional-store";
 import { getAvailableStores, type Store } from "@/lib/cloud-sync";
 import { noIndexMeta } from "@/lib/seo";
@@ -70,7 +71,9 @@ function SuccessPage() {
   const selectedServices = getProfessionalServiceList(booking.barberId).filter((service) =>
     booking.serviceIds.includes(service.id),
   );
-  const isFullDayBooking = selectedServices.some((service) => service.isFullDay);
+  const isFullDayBooking = selectedServices.some(
+    (service) => barber && isServiceFullDayForDate(barber, date, service.id),
+  );
   const rangeService = selectedServices.find(
     (service) =>
       service.isFullDay ||

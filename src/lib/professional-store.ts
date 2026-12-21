@@ -18,6 +18,54 @@ export interface ProfessionalService {
   dateRanges?: ProfessionalServiceDateRanges[];
 }
 
+function professionalServiceUsesRanges(service: ProfessionalService) {
+  return (
+    service.usesRanges ??
+    Boolean(service.ranges?.length || service.weeklyRanges?.length || service.dateRanges?.length)
+  );
+}
+
+function configuredServiceRangesForDate(service: ProfessionalService, date: Date) {
+  if (!professionalServiceUsesRanges(service)) return undefined;
+  const dateOverride = service.dateRanges?.find(
+    (entry) => entry.date === format(date, "yyyy-MM-dd"),
+  );
+  const weeklyOverride = service.weeklyRanges?.find((entry) => entry.dayOfWeek === getDay(date));
+  const legacyRanges =
+    service.ranges?.length && !service.weeklyRanges?.length && !service.dateRanges?.length
+      ? service.ranges
+      : undefined;
+  return dateOverride?.ranges ?? weeklyOverride?.ranges ?? legacyRanges;
+}
+
+export function getProfessionalServiceAvailabilityModes(service: ProfessionalService) {
+  const usesRanges = professionalServiceUsesRanges(service);
+  const hasCustomRanges =
+    usesRanges &&
+    Boolean(
+      service.ranges?.length ||
+      service.weeklyRanges?.some((entry) => entry.ranges.length > 0) ||
+      service.dateRanges?.some((entry) => entry.ranges.length > 0),
+    );
+  const hasFullDayAvailability = usesRanges
+    ? Boolean(
+        service.weeklyRanges?.some((entry) => entry.ranges.length === 0) ||
+        service.dateRanges?.some((entry) => entry.ranges.length === 0),
+      )
+    : Boolean(service.isFullDay);
+
+  return { hasFullDayAvailability, hasCustomRanges, usesRanges };
+}
+
+export function getProfessionalServiceAvailabilityLabel(service: ProfessionalService) {
+  const { hasFullDayAvailability, hasCustomRanges } =
+    getProfessionalServiceAvailabilityModes(service);
+  const labels = [];
+  if (hasFullDayAvailability) labels.push("Día completo");
+  if (hasCustomRanges) labels.push("1 turno por rango");
+  return labels.length > 0 ? labels.join(" / ") : formatDuration(service.duration);
+}
+
 export interface ProfessionalServiceTimeRange {
   start: string;
   end: string;
@@ -182,29 +230,14 @@ export function getServiceRangesForDate(
 ): ProfessionalServiceTimeRange[] {
   const service = professional.services.find((item) => item.id === serviceId);
   if (!service) return [];
-  const usesRanges =
-    service.usesRanges ??
-    Boolean(service.ranges?.length || service.weeklyRanges?.length || service.dateRanges?.length);
+  const usesRanges = professionalServiceUsesRanges(service);
   if (!service.isFullDay && !usesRanges) return [];
 
   const dayWindow = getProfessionalDayWindow(professional, date);
   if (!dayWindow) return [];
 
-  const dateOverride = usesRanges
-    ? service.dateRanges?.find((entry) => entry.date === format(date, "yyyy-MM-dd"))
-    : undefined;
-  const weeklyOverride = usesRanges
-    ? service.weeklyRanges?.find((entry) => entry.dayOfWeek === getDay(date))
-    : undefined;
-  const legacyRanges =
-    usesRanges &&
-    service.ranges?.length &&
-    !service.weeklyRanges?.length &&
-    !service.dateRanges?.length
-      ? service.ranges
-      : undefined;
-  const configuredRanges = dateOverride?.ranges ?? weeklyOverride?.ranges ?? legacyRanges;
-  const ranges = configuredRanges ?? [dayWindow];
+  const configuredRanges = configuredServiceRangesForDate(service, date);
+  const ranges = configuredRanges?.length ? configuredRanges : [dayWindow];
   if (configuredRanges?.length && getProfessionalServiceRangesError(configuredRanges)) return [];
   const startOfDay = Number(dayWindow.start.slice(0, 2)) * 60 + Number(dayWindow.start.slice(3, 5));
   const endOfDay = Number(dayWindow.end.slice(0, 2)) * 60 + Number(dayWindow.end.slice(3, 5));
@@ -217,6 +250,28 @@ export function getServiceRangesForDate(
     const end = Number(endMatch[1]) * 60 + Number(endMatch[2]);
     return start >= startOfDay && end <= endOfDay && start < end;
   });
+}
+
+export function isServiceFullDayForDate(professional: Professional, date: Date, serviceId: string) {
+  const service = professional.services.find((item) => item.id === serviceId);
+  if (!service) return false;
+
+  const usesRanges = professionalServiceUsesRanges(service);
+  if (!usesRanges) return Boolean(service.isFullDay);
+
+  const configuredRanges = configuredServiceRangesForDate(service, date);
+  return !configuredRanges?.length;
+}
+
+export function hasConfiguredServiceRangesForDate(
+  professional: Professional,
+  date: Date,
+  serviceId: string,
+) {
+  const service = professional.services.find((item) => item.id === serviceId);
+  if (!service) return false;
+  const configuredRanges = configuredServiceRangesForDate(service, date);
+  return Boolean(configuredRanges?.length);
 }
 
 export function getServiceDurationForDate(
