@@ -2000,7 +2000,9 @@ async function saveProfessionalRecords(db, records, deleteIds, storeCode) {
       if (
         Array.isArray(record.services) &&
         record.services.some(
-          (service) => service?.isFullDay !== undefined && typeof service.isFullDay !== "boolean",
+          (service) =>
+            (service?.isFullDay !== undefined && typeof service.isFullDay !== "boolean") ||
+            (service?.usesRanges !== undefined && typeof service.usesRanges !== "boolean"),
         )
       )
         throw Object.assign(
@@ -2196,36 +2198,57 @@ function professionalDayWindow(professional, date) {
   };
 }
 
-function bookingUsesFullDay(services) {
-  return services.some((service) => service.isFullDay === true);
+function serviceUsesRanges(service) {
+  return (
+    service?.isFullDay === true ||
+    (service?.usesRanges ??
+      Boolean(
+        service?.ranges?.length || service?.weeklyRanges?.length || service?.dateRanges?.length,
+      ))
+  );
+}
+
+function bookingUsesRanges(services) {
+  return services.some(serviceUsesRanges);
 }
 
 function serviceRangesForDate(professional, service, date) {
-  if (!service?.isFullDay) return [];
+  if (!serviceUsesRanges(service)) return [];
   const dateOverride = service.dateRanges?.find((entry) => entry.date === date);
   const dayOfWeek = new Date(`${date}T12:00:00Z`).getUTCDay();
   const weeklyOverride = service.weeklyRanges?.find((entry) => entry.dayOfWeek === dayOfWeek);
   const dayWindow = professionalDayWindow(professional, date);
   if (!dayWindow) return [];
-  const ranges = dateOverride?.ranges ?? weeklyOverride?.ranges ?? [dayWindow];
+  const legacyRanges =
+    service.ranges?.length && !service.weeklyRanges?.length && !service.dateRanges?.length
+      ? service.ranges
+      : undefined;
+  const configuredRanges = dateOverride?.ranges ?? weeklyOverride?.ranges ?? legacyRanges;
+  const ranges = configuredRanges?.length ? configuredRanges : [dayWindow];
   const windowStart =
     Number(dayWindow.start.slice(0, 2)) * 60 + Number(dayWindow.start.slice(3, 5));
   const windowEnd = Number(dayWindow.end.slice(0, 2)) * 60 + Number(dayWindow.end.slice(3, 5));
-  return ranges.filter((range) => {
+  return ranges.flatMap((range) => {
     const startMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(range?.start ?? "");
     const endMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(range?.end ?? "");
-    if (!startMatch || !endMatch) return false;
-    const start = Number(startMatch[1]) * 60 + Number(startMatch[2]);
-    const end = Number(endMatch[1]) * 60 + Number(endMatch[2]);
-    return start >= windowStart && end <= windowEnd && start < end;
+    if (!startMatch || !endMatch) return [];
+    const start = Math.max(Number(startMatch[1]) * 60 + Number(startMatch[2]), windowStart);
+    const end = Math.min(Number(endMatch[1]) * 60 + Number(endMatch[2]), windowEnd);
+    if (start >= end) return [];
+    return [
+      {
+        start: `${String(Math.floor(start / 60)).padStart(2, "0")}:${String(start % 60).padStart(2, "0")}`,
+        end: `${String(Math.floor(end / 60)).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}`,
+      },
+    ];
   });
 }
 
 function bookingDurationForServices(professional, services, date, time = "") {
-  const fullDayService = services.find((service) => service?.isFullDay === true);
-  if (fullDayService) {
+  const rangeService = services.find(serviceUsesRanges);
+  if (rangeService) {
     if (services.length !== 1) return 0;
-    const range = serviceRangesForDate(professional, fullDayService, date).find(
+    const range = serviceRangesForDate(professional, rangeService, date).find(
       (item) => item.start === time,
     );
     if (!range) return 0;
@@ -2237,7 +2260,7 @@ function bookingDurationForServices(professional, services, date, time = "") {
 }
 
 function validateServiceRanges(professional, service) {
-  if (!service.isFullDay) return null;
+  if (!serviceUsesRanges(service)) return null;
   if (
     (service.weeklyRanges !== undefined && !Array.isArray(service.weeklyRanges)) ||
     (service.dateRanges !== undefined && !Array.isArray(service.dateRanges))
@@ -2436,15 +2459,15 @@ async function validateBookingAvailability(db, booking, storeCode, bookingId = "
     professional.services?.find((service) => service.id === serviceId),
   );
   if (services.some((service) => !service)) return "Uno de los servicios ya no está disponible.";
-  const isFullDayBooking = bookingUsesFullDay(services);
-  if (isFullDayBooking && services.length !== 1)
+  const isRangeBooking = bookingUsesRanges(services);
+  if (isRangeBooking && services.length !== 1)
     return "Los servicios con rangos horarios deben reservarse por separado.";
-  const serviceRange = isFullDayBooking
+  const serviceRange = isRangeBooking
     ? serviceRangesForDate(professional, services[0], booking.date).find(
         (range) => range.start === booking.time,
       )
     : null;
-  if (isFullDayBooking && !serviceRange)
+  if (isRangeBooking && !serviceRange)
     return "Ese rango del servicio ya no está disponible. Elegí otro horario.";
   const expectedDuration = bookingDurationForServices(
     professional,
@@ -2483,7 +2506,7 @@ async function validateBookingAvailability(db, booking, storeCode, bookingId = "
     allowedSlots = generated.slots;
     scheduleEnd = generated.endMinute;
   }
-  if (!isFullDayBooking && !allowedSlots.includes(booking.time))
+  if (!isRangeBooking && !allowedSlots.includes(booking.time))
     return "Ese horario no está dentro de la disponibilidad del profesional.";
   const [hours, minutes] = booking.time.split(":").map(Number);
   const startMinute = hours * 60 + minutes;
@@ -2494,7 +2517,7 @@ async function validateBookingAvailability(db, booking, storeCode, bookingId = "
     db,
     booking,
     storeCode,
-    isFullDayBooking ? 1 : bookingCapacityForDate(professional, booking.date),
+    isRangeBooking ? 1 : bookingCapacityForDate(professional, booking.date),
     bookingId,
     holdId,
   );
@@ -2592,9 +2615,9 @@ async function claimBookingSlot(db, body, storeCode) {
     const services = serviceIds.map((serviceId) =>
       professional.services?.find((service) => service.id === serviceId),
     );
-    const isFullDayBooking = services.every(Boolean) && bookingUsesFullDay(services);
+    const isRangeBooking = services.every(Boolean) && bookingUsesRanges(services);
     const serviceRange =
-      isFullDayBooking && services.length === 1
+      isRangeBooking && services.length === 1
         ? serviceRangesForDate(professional, services[0], date).find(
             (range) => range.start === time,
           )
@@ -2604,8 +2627,8 @@ async function claimBookingSlot(db, body, storeCode) {
       : 0;
     if (
       services.some((service) => !service) ||
-      (isFullDayBooking && services.length !== 1) ||
-      (isFullDayBooking && !serviceRange) ||
+      (isRangeBooking && services.length !== 1) ||
+      (isRangeBooking && !serviceRange) ||
       expectedDuration !== duration
     ) {
       throw Object.assign(new Error("Los servicios elegidos cambiaron. Volvé a seleccionarlos."), {
@@ -2621,7 +2644,7 @@ async function claimBookingSlot(db, body, storeCode) {
         : (generated?.slots ?? [])
       : (professional.availableSlots ?? []);
     if (
-      isFullDayBooking
+      isRangeBooking
         ? !serviceRange
         : !slotTimeFitsDuration(slots, time, duration, generated?.endMinute ?? null)
     )
@@ -2645,7 +2668,7 @@ async function claimBookingSlot(db, body, storeCode) {
         transaction,
         booking,
         storeCode,
-        isFullDayBooking ? 1 : capacity,
+        isRangeBooking ? 1 : capacity,
         "",
         holdId,
       )
@@ -5317,17 +5340,17 @@ export default async function handler(request, response) {
       );
       if (services.some((service) => !service))
         return response.status(400).json({ error: "Uno de los servicios ya no está disponible." });
-      const isFullDayBooking = bookingUsesFullDay(services);
-      if (isFullDayBooking && services.length !== 1)
+      const isRangeBooking = bookingUsesRanges(services);
+      if (isRangeBooking && services.length !== 1)
         return response.status(400).json({
           error: "Los servicios con rangos horarios deben reservarse por separado.",
         });
-      const serviceRange = isFullDayBooking
+      const serviceRange = isRangeBooking
         ? serviceRangesForDate(professional, services[0], booking.date).find(
             (range) => range.start === booking.time,
           )
         : null;
-      if (isFullDayBooking && !serviceRange)
+      if (isRangeBooking && !serviceRange)
         return response
           .status(409)
           .json({ error: "Ese rango del servicio ya no está disponible. Elegí otro horario." });
@@ -5367,7 +5390,7 @@ export default async function handler(request, response) {
         allowedSlots = generated.slots;
         scheduleEnd = generated.endMinute;
       }
-      if (!isFullDayBooking && !allowedSlots.includes(booking.time))
+      if (!isRangeBooking && !allowedSlots.includes(booking.time))
         return response
           .status(400)
           .json({ error: "Ese horario no está dentro de la disponibilidad del profesional." });
@@ -5472,7 +5495,7 @@ export default async function handler(request, response) {
             slotHoldId,
             Date.now(),
             bookingCapacityForDate(professional, booking.date),
-            isFullDayBooking ? 1 : 0,
+            isRangeBooking ? 1 : 0,
             storeCode,
             booking.barberId,
             booking.date,
@@ -5684,7 +5707,7 @@ export default async function handler(request, response) {
             }
           }
           const professionalForCapacity = JSON.parse(String(capacityProfessional.rows[0].value));
-          const isFullDayBooking = bookingUsesFullDay(
+          const isRangeBooking = bookingUsesRanges(
             (record.serviceIds ?? [])
               .map((serviceId) =>
                 professionalForCapacity.services?.find((service) => service.id === serviceId),
@@ -5696,10 +5719,10 @@ export default async function handler(request, response) {
               transaction,
               record,
               storeCode,
-              isFullDayBooking ? 1 : bookingCapacityForDate(professionalForCapacity, record.date),
+              isRangeBooking ? 1 : bookingCapacityForDate(professionalForCapacity, record.date),
               id,
               slotHoldId,
-              isFullDayBooking,
+              isRangeBooking,
             )
           ) {
             await transaction.rollback();
@@ -5846,7 +5869,7 @@ export default async function handler(request, response) {
                 .json({ error: "El profesional elegido ya no está disponible." });
             }
             const professionalForCapacity = JSON.parse(String(capacityProfessional.rows[0].value));
-            const isFullDayBooking = bookingUsesFullDay(
+            const isRangeBooking = bookingUsesRanges(
               (record.serviceIds ?? [])
                 .map((serviceId) =>
                   professionalForCapacity.services?.find((service) => service.id === serviceId),
@@ -5879,10 +5902,10 @@ export default async function handler(request, response) {
                 transaction,
                 record,
                 storeCode,
-                isFullDayBooking ? 1 : bookingCapacityForDate(professionalForCapacity, record.date),
+                isRangeBooking ? 1 : bookingCapacityForDate(professionalForCapacity, record.date),
                 id,
                 slotHoldId,
-                isFullDayBooking,
+                isRangeBooking,
               )
             ) {
               await transaction.rollback();

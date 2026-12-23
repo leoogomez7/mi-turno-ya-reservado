@@ -56,8 +56,7 @@ function RootRedirect() {
     else if (role === "client") void navigate({ to: "/mis-turnos", replace: true });
   }, [isAuthenticated, isLoading, navigate, role]);
 
-  if (isLoading || isAuthenticated)
-    return <LoadingScreen message="Finalizando el inicio de sesión…" />;
+  if (isAuthenticated) return <LoadingScreen message="Finalizando el inicio de sesión…" />;
 
   return (
     <div className="min-h-screen bg-gradient-dark">

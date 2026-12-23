@@ -176,14 +176,17 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const isPublicStoreLanding = useRouterState({
-    select: (state) => state.matches.some((match) => match.routeId === "/$storeSlug/$storeCode"),
+  const isPublicSeoRoute = useRouterState({
+    select: (state) =>
+      state.matches.some(
+        (match) => match.routeId === "/" || match.routeId === "/$storeSlug/$storeCode",
+      ),
   });
 
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <CloudDataBootstrap bypassLoading={isPublicStoreLanding}>
+        <CloudDataBootstrap bypassLoading={isPublicSeoRoute}>
           <div className="flex min-h-screen flex-col">
             <div className="flex-1">
               <Outlet />

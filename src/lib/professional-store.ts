@@ -38,6 +38,10 @@ function configuredServiceRangesForDate(service: ProfessionalService, date: Date
   return dateOverride?.ranges ?? weeklyOverride?.ranges ?? legacyRanges;
 }
 
+function minutesToTime(minutes: number) {
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
 export function getProfessionalServiceAvailabilityModes(service: ProfessionalService) {
   const usesRanges = professionalServiceUsesRanges(service);
   const hasCustomRanges =
@@ -242,13 +246,14 @@ export function getServiceRangesForDate(
   const startOfDay = Number(dayWindow.start.slice(0, 2)) * 60 + Number(dayWindow.start.slice(3, 5));
   const endOfDay = Number(dayWindow.end.slice(0, 2)) * 60 + Number(dayWindow.end.slice(3, 5));
 
-  return ranges.filter((range) => {
+  return ranges.flatMap((range) => {
     const startMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(range.start);
     const endMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(range.end);
-    if (!startMatch || !endMatch) return false;
-    const start = Number(startMatch[1]) * 60 + Number(startMatch[2]);
-    const end = Number(endMatch[1]) * 60 + Number(endMatch[2]);
-    return start >= startOfDay && end <= endOfDay && start < end;
+    if (!startMatch || !endMatch) return [];
+    const start = Math.max(Number(startMatch[1]) * 60 + Number(startMatch[2]), startOfDay);
+    const end = Math.min(Number(endMatch[1]) * 60 + Number(endMatch[2]), endOfDay);
+    if (start >= end) return [];
+    return [{ start: minutesToTime(start), end: minutesToTime(end) }];
   });
 }
 

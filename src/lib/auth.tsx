@@ -20,6 +20,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       domain={domain}
       redirectUri={appOrigin}
       logoutUri={`${appOrigin}/`}
+      forceChildrenRender
     >
       <KindeSession>{children}</KindeSession>
     </KindeProvider>
