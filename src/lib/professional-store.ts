@@ -66,7 +66,7 @@ export function getProfessionalServiceAvailabilityLabel(service: ProfessionalSer
     getProfessionalServiceAvailabilityModes(service);
   const labels = [];
   if (hasFullDayAvailability) labels.push("Día completo");
-  if (hasCustomRanges) labels.push("1 turno por rango");
+  if (hasCustomRanges) labels.push("Turnos por rango");
   return labels.length > 0 ? labels.join(" / ") : formatDuration(service.duration);
 }
 
@@ -337,7 +337,7 @@ export function getAvailableSlotCapacities(
   const dateSlots = serviceRanges
     ? serviceRanges.map((range) => range.start)
     : getAvailableSlotsForDate(professional, date);
-  const capacity = serviceRanges ? 1 : (schedule?.capacity ?? 1);
+  const capacity = schedule?.capacity ?? 1;
   const targetDate = format(date, "yyyy-MM-dd");
   const relevantBookings = bookings.filter(
     (booking) =>

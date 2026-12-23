@@ -2517,7 +2517,7 @@ async function validateBookingAvailability(db, booking, storeCode, bookingId = "
     db,
     booking,
     storeCode,
-    isRangeBooking ? 1 : bookingCapacityForDate(professional, booking.date),
+    bookingCapacityForDate(professional, booking.date),
     bookingId,
     holdId,
   );
@@ -2663,16 +2663,7 @@ async function claimBookingSlot(db, body, storeCode) {
       duration,
     };
     const capacity = bookingCapacityForDate(professional, date);
-    if (
-      await hasBookingConflict(
-        transaction,
-        booking,
-        storeCode,
-        isRangeBooking ? 1 : capacity,
-        "",
-        holdId,
-      )
-    ) {
+    if (await hasBookingConflict(transaction, booking, storeCode, capacity, "", holdId)) {
       throw Object.assign(
         new Error("Ese horario acaba de ser reservado. Elegí otro horario disponible."),
         { statusCode: 409 },
@@ -5454,25 +5445,6 @@ export default async function handler(request, response) {
               )
             ) >= ?
           )
-          AND (
-            ? = 0 OR (
-              NOT EXISTS (
-                SELECT 1 FROM bookings AS daily_booking
-                WHERE upper(json_extract(daily_booking.value, '$.storeCode')) = ?
-                  AND json_extract(daily_booking.value, '$.barberId') = ?
-                  AND json_extract(daily_booking.value, '$.date') = ?
-                  AND json_extract(daily_booking.value, '$.status') <> 'cancelled'
-              )
-              AND NOT EXISTS (
-                SELECT 1 FROM booking_slot_holds AS daily_hold
-                WHERE daily_hold.store_code = ?
-                  AND daily_hold.barber_id = ?
-                  AND daily_hold.date = ?
-                  AND daily_hold.hold_id <> ?
-                  AND daily_hold.expires_at > ?
-              )
-            )
-          )
           AND NOT EXISTS (
             SELECT 1 FROM booking_slot_holds AS own_hold
             WHERE own_hold.hold_id = ? AND own_hold.expires_at > ?
@@ -5495,15 +5467,6 @@ export default async function handler(request, response) {
             slotHoldId,
             Date.now(),
             bookingCapacityForDate(professional, booking.date),
-            isRangeBooking ? 1 : 0,
-            storeCode,
-            booking.barberId,
-            booking.date,
-            storeCode,
-            booking.barberId,
-            booking.date,
-            slotHoldId,
-            Date.now(),
             slotHoldId,
             Date.now(),
             storeCode,
@@ -5719,10 +5682,9 @@ export default async function handler(request, response) {
               transaction,
               record,
               storeCode,
-              isRangeBooking ? 1 : bookingCapacityForDate(professionalForCapacity, record.date),
+              bookingCapacityForDate(professionalForCapacity, record.date),
               id,
               slotHoldId,
-              isRangeBooking,
             )
           ) {
             await transaction.rollback();
@@ -5902,10 +5864,9 @@ export default async function handler(request, response) {
                 transaction,
                 record,
                 storeCode,
-                isRangeBooking ? 1 : bookingCapacityForDate(professionalForCapacity, record.date),
+                bookingCapacityForDate(professionalForCapacity, record.date),
                 id,
                 slotHoldId,
-                isRangeBooking,
               )
             ) {
               await transaction.rollback();

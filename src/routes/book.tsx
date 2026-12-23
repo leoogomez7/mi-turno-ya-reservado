@@ -2869,7 +2869,7 @@ function StepDateTime({
     const end = Number(range.end.slice(0, 2)) * 60 + Number(range.end.slice(3, 5));
     return end - start;
   }
-  const slotCapacity = isRangeBooking ? 1 : (scheduleDay?.capacity ?? 1);
+  const slotCapacity = scheduleDay?.capacity ?? 1;
   const slots = isRangeBooking
     ? serviceRanges.map((range) => range.start)
     : scheduleDay
@@ -3013,7 +3013,8 @@ function StepDateTime({
         {date && (
           <span className="ml-2 normal-case text-muted-foreground/70">
             {isFullDayBooking && "(Día completo)"}
-            {hasSelectedRanges && ` (${serviceRanges.length} rangos · 1 turno por rango)`}
+            {hasSelectedRanges &&
+              ` (${serviceRanges.length} rangos · ${slotCapacity} disponible${slotCapacity === 1 ? "" : "s"} por rango)`}
             {!isFullDayBooking && !hasSelectedRanges && ` (${formatDuration(duration)})`}
           </span>
         )}
@@ -3094,9 +3095,9 @@ function StepDateTime({
                           ? "Ocupado"
                           : avail
                             ? hasSelectedRanges
-                              ? "1 turno por rango"
+                              ? `${remaining} disponible${remaining === 1 ? "" : "s"} por rango`
                               : isFullDayBooking
-                                ? "Día completo"
+                                ? `Día completo · ${remaining} disponible${remaining === 1 ? "" : "s"}`
                                 : `${remaining} disponible${remaining === 1 ? "" : "s"}`
                             : "Completo"}
                 </span>
