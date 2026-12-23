@@ -315,6 +315,10 @@ export function formatDuration(duration: number) {
   return `${minutes} min`;
 }
 
+export function formatBookingDuration(duration: number) {
+  return formatDuration(duration).replace(/ h\b/g, " hs");
+}
+
 export function getAvailableSlotCapacities(
   professional: Professional,
   date: Date,

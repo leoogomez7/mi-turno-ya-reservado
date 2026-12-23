@@ -49,6 +49,7 @@ import {
   type Booking,
 } from "@/lib/booking-store";
 import {
+  formatBookingDuration,
   formatDuration,
   getAvailableSlotCapacities,
   isServiceFullDayForDate,
@@ -909,6 +910,11 @@ function MyBookingsPage() {
                         (range) => range.start === booking.time,
                       )
                     : undefined;
+                const durationLabel = isFullDayBooking
+                  ? `${formatBookingDuration(booking.duration)} (día completo)`
+                  : selectedRange
+                    ? `${selectedRange.start}–${selectedRange.end} (${formatBookingDuration(booking.duration)})`
+                    : formatBookingDuration(booking.duration);
                 const statusLabel =
                   booking.status === "completed"
                     ? "Asistió"
@@ -997,12 +1003,7 @@ function MyBookingsPage() {
                       <div className="min-w-0 text-center xl:col-start-2 xl:row-start-1 xl:text-left">
                         <div className="font-medium">{professional?.name ?? "Profesional"}</div>
                         <div className="text-sm text-muted-foreground">
-                          {serviceNames || "Servicio"} ·{" "}
-                          {isFullDayBooking
-                            ? "Día completo"
-                            : selectedRange
-                              ? `${selectedRange.start}–${selectedRange.end} (${formatDuration(booking.duration)})`
-                              : formatDuration(booking.duration)}
+                          {serviceNames || "Servicio"} · {durationLabel}
                         </div>
                         <button
                           type="button"

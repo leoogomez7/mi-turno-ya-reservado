@@ -62,11 +62,13 @@ import {
   restoreArchivedBookings,
 } from "@/lib/cloud-sync";
 import {
+  formatBookingDuration,
   formatDuration,
   getAvailableSlotCapacities,
   getProfessionalService,
   getServiceRangesForDate,
   getServiceDurationForDate,
+  isServiceFullDayForDate,
   isProfessionalAvailableOnDate,
   professionalStore,
 } from "@/lib/professional-store";
@@ -688,10 +690,37 @@ export function AgendaManager() {
                   .map((id) => getProfessionalService(booking.barberId, id)?.name)
                   .filter(Boolean)
                   .join(", ");
-                const isFullDayBooking = booking.serviceIds.some(
-                  (id) => professional?.services.find((service) => service.id === id)?.isFullDay,
+                const appointmentDate = parseISO(`${booking.date}T${booking.time}`);
+                const bookingServices = booking.serviceIds
+                  .map((id) => professional?.services.find((service) => service.id === id))
+                  .filter((service) => service !== undefined);
+                const isFullDayBooking = bookingServices.some(
+                  (service) =>
+                    professional &&
+                    isServiceFullDayForDate(professional, appointmentDate, service.id),
                 );
-                const date = parseISO(`${booking.date}T${booking.time}`);
+                const rangeService = bookingServices.find(
+                  (service) =>
+                    service.isFullDay ||
+                    (service.usesRanges ??
+                      Boolean(
+                        service.ranges?.length ||
+                        service.weeklyRanges?.length ||
+                        service.dateRanges?.length,
+                      )),
+                );
+                const selectedRange =
+                  professional && rangeService
+                    ? getServiceRangesForDate(professional, appointmentDate, rangeService.id).find(
+                        (range) => range.start === booking.time,
+                      )
+                    : undefined;
+                const durationLabel = isFullDayBooking
+                  ? `${formatBookingDuration(booking.duration)} (día completo)`
+                  : selectedRange
+                    ? `${selectedRange.start}–${selectedRange.end} (${formatBookingDuration(booking.duration)})`
+                    : formatBookingDuration(booking.duration);
+                const date = appointmentDate;
                 const paymentMethodLabel =
                   booking.customer.paymentMethod === "efectivo"
                     ? "Efectivo"
@@ -749,8 +778,7 @@ export function AgendaManager() {
                             {professional?.specialty ? ` · ${professional.specialty}` : ""}
                           </div>
                           <div className="text-sm text-muted-foreground">
-                            {services || "Servicio"} ·{" "}
-                            {isFullDayBooking ? "Día completo" : formatDuration(booking.duration)}
+                            {services || "Servicio"} · {durationLabel}
                           </div>
                         </div>
                       </div>
@@ -791,8 +819,7 @@ export function AgendaManager() {
                           {professional?.specialty ? ` · ${professional.specialty}` : ""}
                         </div>
                         <div className="text-sm text-muted-foreground">
-                          {services || "Servicio"} ·{" "}
-                          {isFullDayBooking ? "Día completo" : formatDuration(booking.duration)}
+                          {services || "Servicio"} · {durationLabel}
                         </div>
                         <div className="mt-1 text-xs text-muted-foreground">
                           <span className="block wrap-break-word font-medium text-foreground">
