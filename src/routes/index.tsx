@@ -8,20 +8,27 @@ import { useAppAuth } from "@/lib/auth-context";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Mi Turno Ya Reservado | Reservá turnos online" },
+      { title: "Mi Turno Ya Reservado" },
       {
         name: "description",
         content:
-          "Encontrá sucursales y profesionales, consultá servicios y reservá tu próximo turno online de forma simple.",
+          "Encontrá sucursales, equipos, servicios y ubicaciones, y reservá turnos online fácilmente. Seguinos en Instagram y conocé LRG Web Developer.",
       },
       { name: "robots", content: "index, follow" },
       {
         property: "og:title",
-        content: "Mi Turno Ya Reservado | Reservá turnos online",
+        content: "Mi Turno Ya Reservado",
       },
       {
         property: "og:description",
-        content: "Encontrá sucursales y reservá turnos online de forma rápida.",
+        content:
+          "Encontrá sucursales, equipos, servicios y ubicaciones, y reservá turnos online fácilmente. Seguinos en Instagram y conocé LRG Web Developer.",
+      },
+      { name: "twitter:title", content: "Mi Turno Ya Reservado" },
+      {
+        name: "twitter:description",
+        content:
+          "Encontrá sucursales, equipos, servicios y ubicaciones, y reservá turnos online fácilmente.",
       },
     ],
     links: [
@@ -71,6 +78,27 @@ function RootRedirect() {
             Ingresá o creá una cuenta. Para reservar, abrí el enlace de la sucursal que querés
             visitar.
           </p>
+          <nav
+            aria-label="Más información"
+            className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm"
+          >
+            <a
+              href="https://www.instagram.com/lrg.web.developer"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-gold underline-offset-4 hover:underline"
+            >
+              Instagram de LRG Web Developer
+            </a>
+            <a
+              href="https://lrg-web-developer.vercel.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-gold underline-offset-4 hover:underline"
+            >
+              Proyectos de LRG Web Developer
+            </a>
+          </nav>
           <Button
             type="button"
             className="mt-7 bg-gold text-primary-foreground hover:bg-gold-soft"

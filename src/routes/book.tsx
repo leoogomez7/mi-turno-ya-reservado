@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -61,7 +62,6 @@ import {
   bootstrapCloudData,
   createPublicBooking,
   getAvailableStores,
-  getClientProfile,
   getCloudRecords,
   getCurrentStoreCode,
   isCloudInitialized,
@@ -193,6 +193,7 @@ const EMPTY_CUSTOMER: Customer = {
   email: "",
   paymentMethod: undefined,
   notes: "",
+  receiptRequested: false,
 };
 
 function paymentMethodLabel(paymentMethod: Customer["paymentMethod"] | undefined) {
@@ -295,7 +296,7 @@ function clearStoredReservationSlotHold() {
 
 export function BookPage() {
   const auth = useAppAuth();
-  const { isAuthenticated, isLoading, role, user } = auth;
+  const { isAuthenticated, role, user } = auth;
   const wasAuthenticated = useRef(isAuthenticated);
   const location = useLocation();
   const routeStoreSlug = storeSlugFromPath(location.pathname);
@@ -333,9 +334,7 @@ export function BookPage() {
 
   const [customer, setCustomer] = useState<Customer>(EMPTY_CUSTOMER);
   const [reservationDraftHydrated, setReservationDraftHydrated] = useState(false);
-  const [clientProfileLoaded, setClientProfileLoaded] = useState(false);
-  const [clientIdentityLoaded, setClientIdentityLoaded] = useState(false);
-  const [profileReloadKey, setProfileReloadKey] = useState(0);
+  const previousRouteStep = useRef<ReservationStep | null>(null);
   const [barberId, setBarberId] = useState("");
   const [serviceIds, setServiceIds] = useState<string[]>([]);
   const [date, setDate] = useState<Date | null>(null);
@@ -400,71 +399,6 @@ export function BookPage() {
   }, [step]);
 
   useEffect(() => {
-    if (!reservationDraftHydrated) return;
-    if (role !== "client") {
-      setClientProfileLoaded(true);
-      setClientIdentityLoaded(true);
-      return;
-    }
-    setClientProfileLoaded(false);
-    setClientIdentityLoaded(false);
-    if (user) {
-      const accountName = [user.givenName, user.familyName].filter(Boolean).join(" ");
-      setCustomer((current) => ({
-        ...current,
-        fullName: current.fullName || accountName,
-        email: current.email || user.email || "",
-      }));
-      setClientIdentityLoaded(true);
-    } else if (!isLoading && !isAuthenticated) {
-      setClientIdentityLoaded(true);
-    }
-
-    let cancelled = false;
-    void getClientProfile()
-      .then((profile) => {
-        if (cancelled) return;
-        const accountEmail = user?.email?.trim().toLowerCase();
-        const previousBookingPhone = bookingStore
-          .all()
-          .find((booking) => booking.customer.email.trim().toLowerCase() === accountEmail)
-          ?.customer.phone;
-        setCustomer((current) =>
-          current.phone
-            ? current
-            : { ...current, phone: profile.phone || previousBookingPhone || "" },
-        );
-      })
-      .catch(() => {
-        if (cancelled) return;
-        const accountEmail = user?.email?.trim().toLowerCase();
-        const previousBookingPhone = bookingStore
-          .all()
-          .find((booking) => booking.customer.email.trim().toLowerCase() === accountEmail)
-          ?.customer.phone;
-        setCustomer((current) =>
-          current.phone ? current : { ...current, phone: previousBookingPhone || "" },
-        );
-      })
-      .finally(() => {
-        if (!cancelled) setClientProfileLoaded(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    isAuthenticated,
-    isLoading,
-    profileReloadKey,
-    reservationDraftHydrated,
-    role,
-    user,
-    user?.email,
-    user?.familyName,
-    user?.givenName,
-  ]);
-
-  useEffect(() => {
     const reloadStores = () => {
       setStores(getAvailableStores());
       setSelectedStoreCode((currentCode) => currentCode || getCurrentStoreCode());
@@ -489,24 +423,11 @@ export function BookPage() {
       const savedDraft = window.sessionStorage.getItem(RESERVATION_DRAFT_SESSION_KEY);
       if (savedDraft) {
         const draft = JSON.parse(savedDraft) as {
-          customer?: Partial<Customer>;
           barberId?: string;
           serviceIds?: string[];
           date?: string | null;
           time?: string;
         };
-        if (draft.customer && typeof draft.customer === "object") {
-          const paymentMethod = ["efectivo", "transferencia", "tarjeta o mercado pago"].includes(
-            String(draft.customer.paymentMethod),
-          )
-            ? draft.customer.paymentMethod
-            : undefined;
-          setCustomer({
-            ...EMPTY_CUSTOMER,
-            ...draft.customer,
-            paymentMethod,
-          });
-        }
         if (typeof draft.barberId === "string") setBarberId(draft.barberId);
         if (Array.isArray(draft.serviceIds))
           setServiceIds(draft.serviceIds.filter((id): id is string => typeof id === "string"));
@@ -528,14 +449,13 @@ export function BookPage() {
     window.sessionStorage.setItem(
       RESERVATION_DRAFT_SESSION_KEY,
       JSON.stringify({
-        customer,
         barberId,
         serviceIds,
         date: date ? format(date, "yyyy-MM-dd") : null,
         time,
       }),
     );
-  }, [barberId, customer, date, reservationDraftHydrated, serviceIds, time]);
+  }, [barberId, date, reservationDraftHydrated, serviceIds, time]);
 
   useEffect(() => {
     if (!storeSelectionHydrated) return;
@@ -864,6 +784,7 @@ export function BookPage() {
     `${store.name} ${store.code}`.toLowerCase().includes(storeSearch.trim().toLowerCase()),
   );
   const selectedStore = activeStores.find((store) => store.code === selectedStoreCode);
+  const selectedStoreName = selectedStore?.name;
   const storeSettings = selectedStore?.settings;
   const googleRating = storeSettings?.googleRating;
   const storeEmployees = reservationProfessionals
@@ -873,8 +794,8 @@ export function BookPage() {
   useReservationFavicon(selectedStore?.logo);
 
   useEffect(() => {
-    if (selectedStore && routeStoreSlug) document.title = selectedStore.name;
-  }, [routeStoreSlug, selectedStore?.name]);
+    if (selectedStoreName !== undefined && routeStoreSlug) document.title = selectedStoreName;
+  }, [routeStoreSlug, selectedStoreName]);
 
   useEffect(() => {
     if (!selectedStore || !location.pathname.startsWith("/reserva")) return;
@@ -1372,6 +1293,10 @@ Observaciones: ${customer.notes || "Ninguna"}`;
   useEffect(() => {
     const pathStep = stepForPath(location.pathname);
     if (pathStep === undefined) return;
+    if (pathStep === 0 && previousRouteStep.current !== null && previousRouteStep.current !== 0) {
+      setCustomer(EMPTY_CUSTOMER);
+    }
+    previousRouteStep.current = pathStep;
     setStep(Number(pathStep));
   }, [location.pathname]);
 
@@ -2016,9 +1941,7 @@ Observaciones: ${customer.notes || "Ninguna"}`;
               customer={customer}
               setCustomer={setCustomer}
               mercadoPagoAvailable={Boolean(selectedStore?.mercadoPagoConfigured)}
-              phoneLoading={role === "client" && !clientProfileLoaded}
-              nameLoading={role === "client" && !customer.fullName && !clientIdentityLoaded}
-              emailLoading={role === "client" && !customer.email && !clientIdentityLoaded}
+              allowReceipts={Boolean(storeSettings?.acceptsReceipts)}
             />
           )}
           {step === 1 && (
@@ -2468,48 +2391,43 @@ function StepCustomer({
   customer,
   setCustomer,
   mercadoPagoAvailable,
-  phoneLoading,
-  nameLoading,
-  emailLoading,
+  allowReceipts,
 }: {
   customer: Customer;
   setCustomer: (c: Customer) => void;
   mercadoPagoAvailable: boolean;
-  phoneLoading: boolean;
-  nameLoading: boolean;
-  emailLoading: boolean;
+  allowReceipts: boolean;
 }) {
   return (
     <div>
       <SectionTitle icon={User} title="Paso 1" subtitle="Tus datos" />
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Nombre completo *">
+        <Field label="Nombre completo">
           <Input
             required
             value={customer.fullName}
-            placeholder={nameLoading ? "Cargando nombre completo..." : ""}
+            autoComplete="off"
             onChange={(e) => setCustomer({ ...customer, fullName: e.target.value })}
           />
         </Field>
-        <Field label="Teléfono *">
+        <Field label="Teléfono">
           <Input
             required
             value={customer.phone}
+            autoComplete="off"
             onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
-            disabled={phoneLoading}
-            placeholder={phoneLoading ? "Cargando..." : ""}
           />
         </Field>
-        <Field label="Correo electrónico *">
+        <Field label="Correo electrónico">
           <Input
             required
             type="email"
             value={customer.email}
-            placeholder={emailLoading ? "Cargando correo..." : ""}
+            autoComplete="off"
             onChange={(e) => setCustomer({ ...customer, email: e.target.value })}
           />
         </Field>
-        <Field label="Método de pago *">
+        <Field label="Método de pago">
           <select
             required
             className="block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-gold focus:ring-2 focus:ring-gold/20"
@@ -2537,13 +2455,31 @@ function StepCustomer({
           )}
         </Field>
         <div className="sm:col-span-2">
-          <Field label="Observaciones">
+          <Field label="Observaciones (No es obligatorio completarlo)">
             <Textarea
               rows={2}
               value={customer.notes}
               onChange={(e) => setCustomer({ ...customer, notes: e.target.value })}
             />
           </Field>
+          {allowReceipts && (
+            <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-background p-3">
+              <Checkbox
+                checked={customer.receiptRequested === true}
+                onCheckedChange={(checked) =>
+                  setCustomer({ ...customer, receiptRequested: checked === true })
+                }
+              />
+              <span className="space-y-1 text-sm">
+                <span className="block font-medium">
+                  ¿Desea solicitar un recibo sobre la reserva?
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  Es a modo de comprobante, NO ES OBLIGATORIO.
+                </span>
+              </span>
+            </label>
+          )}
         </div>
       </div>
     </div>

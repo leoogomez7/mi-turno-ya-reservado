@@ -12,6 +12,7 @@ export interface Customer {
   email: string;
   paymentMethod?: "efectivo" | "transferencia" | "tarjeta o mercado pago";
   notes?: string;
+  receiptRequested?: boolean;
 }
 
 export interface BookingCancellationPolicy {

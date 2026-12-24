@@ -108,6 +108,7 @@ const emptyStoreSettings: StoreSettings = {
   transferAlias: "",
   noRefunds: false,
   allowRefunds: true,
+  acceptsReceipts: false,
   refundPercent: 100,
   cancellationWindowMinutes: 30,
   discountCoupons: [],
@@ -530,11 +531,12 @@ export function ProfessionalsManager() {
       const saved = await updateStoreCancellationPolicy({
         noRefunds: storeSettings.noRefunds,
         allowRefunds: storeSettings.allowRefunds,
+        acceptsReceipts: storeSettings.acceptsReceipts,
         refundPercent: storeSettings.refundPercent,
         cancellationWindowMinutes: storeSettings.cancellationWindowMinutes,
       });
       setStoreSettings((current) => ({ ...current, ...saved }));
-      toast.success("Políticas de cancelación guardadas en la sucursal.");
+      toast.success("Políticas y configuración de recibos guardadas en la sucursal.");
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -1991,58 +1993,60 @@ export function ProfessionalsManager() {
                 avisado.
               </p>
             </div>
-            <div className="grid gap-4" role="radiogroup" aria-label="Política de devolución">
-              <label className="flex items-start gap-3 rounded-xl border border-border bg-background p-4 text-sm">
-                <input
-                  type="radio"
-                  name="refund-policy"
-                  checked={storeSettings.noRefunds}
-                  disabled={loadingStoreSettings || savingCancellationPolicy}
-                  onChange={() =>
-                    setStoreSettings((current) => ({
-                      ...current,
-                      noRefunds: true,
-                      allowRefunds: false,
-                    }))
-                  }
-                  className="mt-1 accent-gold"
-                />
-                <span>
-                  <span className="font-medium text-foreground">
-                    No se aceptan devoluciones de pagos
+            <div className="grid gap-4">
+              <div className="grid gap-4" role="radiogroup" aria-label="Política de devolución">
+                <label className="flex items-start gap-3 rounded-xl border border-border bg-background p-4 text-sm">
+                  <input
+                    type="radio"
+                    name="refund-policy"
+                    checked={storeSettings.noRefunds}
+                    disabled={loadingStoreSettings || savingCancellationPolicy}
+                    onChange={() =>
+                      setStoreSettings((current) => ({
+                        ...current,
+                        noRefunds: true,
+                        allowRefunds: false,
+                      }))
+                    }
+                    className="mt-1 accent-gold"
+                  />
+                  <span>
+                    <span className="font-medium text-foreground">
+                      No se aceptan devoluciones de pagos
+                    </span>
+                    <span className="mt-1 block text-muted-foreground">
+                      Si está seleccionada, el cliente no verá la opción para solicitar una
+                      devolución. Los turnos cancelados se podrán borrar según las reglas generales,
+                      salvo que haya un importe de devolución pendiente.
+                    </span>
                   </span>
-                  <span className="mt-1 block text-muted-foreground">
-                    Si está seleccionada, el cliente no verá la opción para solicitar una
-                    devolución. Los turnos cancelados se podrán borrar según las reglas generales,
-                    salvo que haya un importe de devolución pendiente.
+                </label>
+                <label className="flex items-start gap-3 rounded-xl border border-border bg-background p-4 text-sm">
+                  <input
+                    type="radio"
+                    name="refund-policy"
+                    checked={!storeSettings.noRefunds && storeSettings.allowRefunds}
+                    disabled={loadingStoreSettings || savingCancellationPolicy}
+                    onChange={() =>
+                      setStoreSettings((current) => ({
+                        ...current,
+                        noRefunds: false,
+                        allowRefunds: true,
+                      }))
+                    }
+                    className="mt-1 accent-gold"
+                  />
+                  <span>
+                    <span className="font-medium text-foreground">
+                      Permitir devolución total o parcial
+                    </span>
+                    <span className="mt-1 block text-muted-foreground">
+                      El porcentaje se calcula sobre el importe pagado. 100% devuelve todo; un valor
+                      menor devuelve solo ese porcentaje.
+                    </span>
                   </span>
-                </span>
-              </label>
-              <label className="flex items-start gap-3 rounded-xl border border-border bg-background p-4 text-sm">
-                <input
-                  type="radio"
-                  name="refund-policy"
-                  checked={!storeSettings.noRefunds && storeSettings.allowRefunds}
-                  disabled={loadingStoreSettings || savingCancellationPolicy}
-                  onChange={() =>
-                    setStoreSettings((current) => ({
-                      ...current,
-                      noRefunds: false,
-                      allowRefunds: true,
-                    }))
-                  }
-                  className="mt-1 accent-gold"
-                />
-                <span>
-                  <span className="font-medium text-foreground">
-                    Permitir devolución total o parcial
-                  </span>
-                  <span className="mt-1 block text-muted-foreground">
-                    El porcentaje se calcula sobre el importe pagado. 100% devuelve todo; un valor
-                    menor devuelve solo ese porcentaje.
-                  </span>
-                </span>
-              </label>
+                </label>
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Porcentaje a devolver (0–100%)">
                   <Input
@@ -2089,6 +2093,38 @@ export function ProfessionalsManager() {
                   />
                 </Field>
               </div>
+              <div className="mt-5 flex items-start gap-3 rounded-xl border border-border bg-background p-4">
+                <Checkbox
+                  id="accepts-receipts"
+                  checked={storeSettings.acceptsReceipts}
+                  disabled={loadingStoreSettings || savingCancellationPolicy}
+                  onCheckedChange={(checked) =>
+                    setStoreSettings((current) => ({
+                      ...current,
+                      acceptsReceipts: checked === true,
+                    }))
+                  }
+                />
+                <div className="space-y-1">
+                  <Label htmlFor="accepts-receipts" className="cursor-pointer text-sm font-medium">
+                    ¿Acepta generar recibo/remito?
+                  </Label>
+                  <p className="text-sm text-muted-foreground">
+                    Si lo activás, tus clientes podrán solicitar un comprobante al reservar.
+                  </p>
+                  {storeSettings.acceptsReceipts && (
+                    <Button asChild type="button" variant="outline" className="mt-2">
+                      <a
+                        href="https://manda-remito.vercel.app/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Generar recibo/remito
+                      </a>
+                    </Button>
+                  )}
+                </div>
+              </div>
             </div>
             <Button
               type="button"
@@ -2096,7 +2132,7 @@ export function ProfessionalsManager() {
               onClick={() => void saveCancellationPolicy()}
               className="mt-5 bg-gold text-primary-foreground hover:bg-gold-soft"
             >
-              {savingCancellationPolicy ? "Guardando…" : "Guardar políticas"}
+              {savingCancellationPolicy ? "Guardando…" : "Guardar políticas y recibos"}
             </Button>
           </section>
 

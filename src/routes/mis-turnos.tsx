@@ -141,6 +141,7 @@ function MyBookingsPage() {
   const [paymentBooking, setPaymentBooking] = useState<Booking | null>(null);
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
   const [bookingSearch, setBookingSearch] = useState("");
+  const [bookingPage, setBookingPage] = useState(1);
   const [archiveSearch, setArchiveSearch] = useState("");
   const [restoringBookingId, setRestoringBookingId] = useState<string | null>(null);
   const [restoringAllArchivedBookings, setRestoringAllArchivedBookings] = useState(false);
@@ -806,6 +807,12 @@ function MyBookingsPage() {
   const filteredVisibleBookings = filterBookings(visibleBookings, bookingSearch);
   const filteredArchivedBookings = filterBookings(archivedBookings, archiveSearch);
   const eligibleVisibleBookings = filteredVisibleBookings.filter(canArchiveBooking);
+  const totalBookingPages = Math.ceil(filteredVisibleBookings.length / 15);
+  const currentBookingPage = Math.min(bookingPage, Math.max(totalBookingPages, 1));
+  const paginatedBookings = filteredVisibleBookings.slice(
+    (currentBookingPage - 1) * 15,
+    currentBookingPage * 15,
+  );
 
   if (isLoading) return <LoadingScreen message="Buscando tus turnos" />;
   if (!isAuthenticated || role !== "client")
@@ -856,7 +863,10 @@ function MyBookingsPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={bookingSearch}
-              onChange={(event) => setBookingSearch(event.target.value)}
+              onChange={(event) => {
+                setBookingSearch(event.target.value);
+                setBookingPage(1);
+              }}
               placeholder="Buscar turno..."
               className="pl-9"
               aria-label="Buscar mis turnos"
@@ -872,7 +882,7 @@ function MyBookingsPage() {
             </p>
           ) : (
             <div className="space-y-2">
-              {filteredVisibleBookings.map((booking) => {
+              {paginatedBookings.map((booking) => {
                 const professional =
                   professionals.find(
                     (item) => item.id === booking.barberId && item.storeCode === booking.storeCode,
@@ -1021,6 +1031,11 @@ function MyBookingsPage() {
                       <Badge variant="outline" className="border-gold/30 text-gold">
                         Pago · {paymentMethodLabel}
                       </Badge>
+                      {booking.customer.receiptRequested && (
+                        <Badge variant="outline" className="border-emerald-300 text-emerald-400">
+                          Solicitaste recibo/remito
+                        </Badge>
+                      )}
                       {booking.paymentAdjustmentMode &&
                         booking.paymentAdjustmentMode !== "none" && (
                           <Badge variant="outline" className="border-emerald-300 text-emerald-400">
@@ -1213,6 +1228,38 @@ function MyBookingsPage() {
                   </article>
                 );
               })}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+                <p className="text-xs text-muted-foreground" aria-live="polite">
+                  Mostrando {(currentBookingPage - 1) * 15 + 1}–
+                  {Math.min(currentBookingPage * 15, filteredVisibleBookings.length)} de{" "}
+                  {filteredVisibleBookings.length} turnos
+                </p>
+                {totalBookingPages > 1 && (
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={currentBookingPage === 1}
+                      onClick={() => setBookingPage(currentBookingPage - 1)}
+                    >
+                      Anterior
+                    </Button>
+                    <span className="self-center text-xs text-muted-foreground">
+                      Página {currentBookingPage} de {totalBookingPages}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={currentBookingPage === totalBookingPages}
+                      onClick={() => setBookingPage(currentBookingPage + 1)}
+                    >
+                      Siguiente
+                    </Button>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </section>

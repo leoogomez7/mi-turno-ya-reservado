@@ -95,6 +95,7 @@ export function AgendaManager() {
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
   const [archiveSearch, setArchiveSearch] = useState("");
   const [bookingSearch, setBookingSearch] = useState("");
+  const [bookingPage, setBookingPage] = useState(1);
   const [restoringBookingId, setRestoringBookingId] = useState<string | null>(null);
   const [restoringAllArchivedBookings, setRestoringAllArchivedBookings] = useState(false);
   const [permanentlyDeletingBookingId, setPermanentlyDeletingBookingId] = useState<string | null>(
@@ -629,6 +630,12 @@ export function AgendaManager() {
         booking.status === "completed" ||
         booking.status === "no-show"),
   );
+  const totalBookingPages = Math.ceil(filteredVisibleBookings.length / 15);
+  const currentBookingPage = Math.min(bookingPage, Math.max(totalBookingPages, 1));
+  const paginatedBookings = filteredVisibleBookings.slice(
+    (currentBookingPage - 1) * 15,
+    currentBookingPage * 15,
+  );
 
   return (
     <div className="min-h-screen bg-gradient-dark">
@@ -670,7 +677,10 @@ export function AgendaManager() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={bookingSearch}
-              onChange={(event) => setBookingSearch(event.target.value)}
+              onChange={(event) => {
+                setBookingSearch(event.target.value);
+                setBookingPage(1);
+              }}
               placeholder="Buscar turno..."
               className="pl-9"
               aria-label="Buscar turnos"
@@ -684,7 +694,7 @@ export function AgendaManager() {
             </p>
           ) : (
             <div className="space-y-2">
-              {filteredVisibleBookings.map((booking) => {
+              {paginatedBookings.map((booking) => {
                 const professional = getBarber(booking.barberId);
                 const services = booking.serviceIds
                   .map((id) => getProfessionalService(booking.barberId, id)?.name)
@@ -847,6 +857,11 @@ export function AgendaManager() {
                       <Badge variant="outline" className="border-gold/30 text-gold">
                         Pago · {paymentMethodLabel}
                       </Badge>
+                      {booking.customer.receiptRequested && (
+                        <Badge variant="outline" className="border-emerald-300 text-emerald-400">
+                          Solicitó recibo/remito
+                        </Badge>
+                      )}
                       {booking.paymentAdjustmentMode &&
                         booking.paymentAdjustmentMode !== "none" && (
                           <Badge variant="outline" className="border-emerald-300 text-emerald-400">
@@ -1050,6 +1065,38 @@ export function AgendaManager() {
                   </div>
                 );
               })}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+                <p className="text-xs text-muted-foreground" aria-live="polite">
+                  Mostrando {(currentBookingPage - 1) * 15 + 1}–
+                  {Math.min(currentBookingPage * 15, filteredVisibleBookings.length)} de{" "}
+                  {filteredVisibleBookings.length} turnos
+                </p>
+                {totalBookingPages > 1 && (
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={currentBookingPage === 1}
+                      onClick={() => setBookingPage(currentBookingPage - 1)}
+                    >
+                      Anterior
+                    </Button>
+                    <span className="self-center text-xs text-muted-foreground">
+                      Página {currentBookingPage} de {totalBookingPages}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={currentBookingPage === totalBookingPages}
+                      onClick={() => setBookingPage(currentBookingPage + 1)}
+                    >
+                      Siguiente
+                    </Button>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </section>

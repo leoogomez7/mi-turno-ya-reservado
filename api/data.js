@@ -534,6 +534,7 @@ function parseStoreSettings(value) {
       transferAlias: typeof source.transferAlias === "string" ? source.transferAlias : "",
       noRefunds: source.noRefunds === true,
       allowRefunds: source.allowRefunds !== false,
+      acceptsReceipts: source.acceptsReceipts === true,
       refundPercent:
         Number.isInteger(source.refundPercent) &&
         source.refundPercent >= 0 &&
@@ -579,6 +580,7 @@ function parseStoreSettings(value) {
       transferAlias: "",
       noRefunds: false,
       allowRefunds: true,
+      acceptsReceipts: false,
       refundPercent: 100,
       cancellationWindowMinutes: 30,
       discountCoupons: [],
@@ -662,11 +664,13 @@ function validateStoreSettings(value) {
   if (settings.whatsapp && !/^\+?[0-9 ()-]{8,25}$/.test(settings.whatsapp)) return null;
   const noRefunds = value.noRefunds ?? false;
   const allowRefunds = value.allowRefunds ?? true;
+  const acceptsReceipts = value.acceptsReceipts ?? false;
   const refundPercent = value.refundPercent ?? 100;
   const cancellationWindowMinutes = value.cancellationWindowMinutes ?? 30;
   if (
     typeof noRefunds !== "boolean" ||
     typeof allowRefunds !== "boolean" ||
+    typeof acceptsReceipts !== "boolean" ||
     !Number.isInteger(refundPercent) ||
     refundPercent < 0 ||
     refundPercent > 100 ||
@@ -677,6 +681,7 @@ function validateStoreSettings(value) {
     return null;
   settings.noRefunds = noRefunds;
   settings.allowRefunds = allowRefunds;
+  settings.acceptsReceipts = acceptsReceipts;
   settings.refundPercent = refundPercent;
   settings.cancellationWindowMinutes = cancellationWindowMinutes;
   const discountCoupons = value.discountCoupons ?? [];
@@ -827,6 +832,7 @@ function validateCancellationPolicy(value) {
     Array.isArray(value) ||
     typeof value.noRefunds !== "boolean" ||
     typeof value.allowRefunds !== "boolean" ||
+    (value.acceptsReceipts !== undefined && typeof value.acceptsReceipts !== "boolean") ||
     !Number.isInteger(value.refundPercent) ||
     value.refundPercent < 0 ||
     value.refundPercent > 100 ||
@@ -835,12 +841,14 @@ function validateCancellationPolicy(value) {
     value.cancellationWindowMinutes > 10080
   )
     return null;
-  return {
+  const policy = {
     noRefunds: value.noRefunds,
     allowRefunds: value.allowRefunds,
     refundPercent: value.refundPercent,
     cancellationWindowMinutes: value.cancellationWindowMinutes,
   };
+  if (typeof value.acceptsReceipts === "boolean") policy.acceptsReceipts = value.acceptsReceipts;
+  return policy;
 }
 
 async function getStoreCancellationPolicy(db, storeCode) {
@@ -5297,6 +5305,8 @@ export default async function handler(request, response) {
       booking.storeCode = storeCode;
       const storeSettings = parseStoreSettings(storeResult.rows[0].settings);
       booking.cancellationPolicyAtBooking = snapshotCancellationPolicy(storeSettings);
+      booking.customer.receiptRequested =
+        storeSettings.acceptsReceipts && booking.customer.receiptRequested === true;
       if (!professionalResult.rows[0])
         return response
           .status(400)

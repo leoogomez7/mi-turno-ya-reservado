@@ -37,10 +37,32 @@ export const Route = createFileRoute("/$storeSlug/$storeCode")({
         .filter(Boolean)
         .map((part) => part.charAt(0).toLocaleUpperCase("es-AR") + part.slice(1))
         .join(" ");
-    const title = `${storeName} | Reservá tu turno online`;
-    const description =
-      loaderData?.store.settings.description.trim() ||
-      `Consultá servicios y profesionales de ${storeName}, y reservá tu turno online en Mi Turno Ya Reservado.`;
+    const title = `Mi Turno Ya Reservado | ${storeName}`;
+    const team = [
+      ...new Set(
+        (loaderData?.professionals ?? [])
+          .map((professional) => professional.name.trim())
+          .filter(Boolean),
+      ),
+    ];
+    const services = [
+      ...new Set(
+        (loaderData?.professionals ?? []).flatMap((professional) =>
+          professional.services.map((service) => service.name.trim()).filter(Boolean),
+        ),
+      ),
+    ];
+    const location = loaderData?.store.settings.address.trim();
+    const about = loaderData?.store.settings.description.trim();
+    const descriptionParts = [
+      team.length ? `Equipo: ${team.join(", ")}.` : "",
+      services.length ? `Servicios: ${services.join(", ")}.` : "",
+      location ? `Ubicación: ${location}.` : "",
+      about ? `Sobre la sucursal: ${about}` : "",
+    ].filter(Boolean);
+    const description = descriptionParts.length
+      ? descriptionParts.join(" ").slice(0, 500)
+      : `Conocé el equipo, los servicios y la ubicación de ${storeName}. Reservá tu turno online en Mi Turno Ya Reservado.`;
     return {
       meta: [
         { title },
@@ -48,6 +70,8 @@ export const Route = createFileRoute("/$storeSlug/$storeCode")({
         { name: "description", content: description },
         { property: "og:title", content: title },
         { property: "og:description", content: description },
+        { name: "twitter:title", content: title },
+        { name: "twitter:description", content: description },
       ],
       links: [
         {

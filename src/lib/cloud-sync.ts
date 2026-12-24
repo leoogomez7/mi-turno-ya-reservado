@@ -47,6 +47,7 @@ export type StoreSettings = {
   transferAlias: string;
   noRefunds: boolean;
   allowRefunds: boolean;
+  acceptsReceipts: boolean;
   refundPercent: number;
   cancellationWindowMinutes: number;
   discountCoupons: StoreDiscountCoupon[];
@@ -58,7 +59,7 @@ export type StoreContactSettings = Pick<
 >;
 export type StoreCancellationPolicy = Pick<
   StoreSettings,
-  "noRefunds" | "allowRefunds" | "refundPercent" | "cancellationWindowMinutes"
+  "noRefunds" | "allowRefunds" | "acceptsReceipts" | "refundPercent" | "cancellationWindowMinutes"
 >;
 export type StoreMercadoPagoCredentials = {
   publicKeyConfigured: boolean;

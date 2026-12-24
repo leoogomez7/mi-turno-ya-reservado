@@ -300,7 +300,16 @@ function CloudDataBootstrap({
     return () => {
       cancelled = true;
     };
-  }, [configured, getIdToken, isAuthenticated, isLoading, setVerifiedRole, user?.email, attempt]);
+  }, [
+    attempt,
+    configured,
+    getIdToken,
+    initialRouteStoreCode,
+    isAuthenticated,
+    isLoading,
+    setVerifiedRole,
+    user?.email,
+  ]);
 
   useEffect(() => {
     const account = isAuthenticated ? (user?.email?.trim().toLowerCase() ?? "") : "guest";
