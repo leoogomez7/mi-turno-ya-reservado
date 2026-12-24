@@ -37,7 +37,7 @@ export const Route = createFileRoute("/$storeSlug/$storeCode")({
         .filter(Boolean)
         .map((part) => part.charAt(0).toLocaleUpperCase("es-AR") + part.slice(1))
         .join(" ");
-    const title = `Mi Turno Ya Reservado | ${storeName}`;
+    const title = `Reserva tu turno | ${storeName}`;
     const team = [
       ...new Set(
         (loaderData?.professionals ?? [])

@@ -8,7 +8,7 @@ import { useAppAuth } from "@/lib/auth-context";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Mi Turno Ya Reservado" },
+      { title: "Reserva tu turno" },
       {
         name: "description",
         content:
@@ -17,14 +17,14 @@ export const Route = createFileRoute("/")({
       { name: "robots", content: "index, follow" },
       {
         property: "og:title",
-        content: "Mi Turno Ya Reservado",
+        content: "Reserva tu turno",
       },
       {
         property: "og:description",
         content:
           "Encontrá sucursales, equipos, servicios y ubicaciones, y reservá turnos online fácilmente. Seguinos en Instagram y conocé LRG Web Developer.",
       },
-      { name: "twitter:title", content: "Mi Turno Ya Reservado" },
+      { name: "twitter:title", content: "Reserva tu turno" },
       {
         name: "twitter:description",
         content:

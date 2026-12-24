@@ -124,19 +124,19 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "Mi Turno Ya" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
-      { title: "Mi Turno Ya Reservado | Turnos online" },
+      { title: "Reserva tu turno" },
       {
         name: "description",
         content:
           "Encontrá sucursales y profesionales, consultá servicios y reservá tu próximo turno online de forma simple.",
       },
-      { property: "og:title", content: "Mi Turno Ya Reservado | Turnos online" },
+      { property: "og:title", content: "Reserva tu turno" },
       {
         property: "og:description",
         content: "Encontrá sucursales y reservá turnos online de forma simple.",
       },
       { property: "og:type", content: "website" },
-      { name: "twitter:title", content: "Mi Turno Ya Reservado | Turnos online" },
+      { name: "twitter:title", content: "Reserva tu turno" },
       {
         name: "twitter:description",
         content: "Encontrá sucursales y reservá turnos online de forma simple.",
