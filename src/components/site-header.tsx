@@ -44,7 +44,7 @@ export function SiteHeader() {
   const [open, setOpen] = useState(false);
   const [authDialogOpen, setAuthDialogOpen] = useState(false);
   const [registrationDialogOpen, setRegistrationDialogOpen] = useState(false);
-  const { isAuthenticated, user, role, login, register, logout } = useAppAuth();
+  const { isAuthenticated, isLoading, user, role, login, register, logout } = useAppAuth();
   const location = useLocation();
   const [branchInfo, setBranchInfo] = useState(() => {
     const code = getCurrentStoreCode();
@@ -204,7 +204,7 @@ export function SiteHeader() {
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-              ) : (
+              ) : !isLoading ? (
                 <button
                   type="button"
                   className="px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
@@ -212,7 +212,7 @@ export function SiteHeader() {
                 >
                   Ingresar
                 </button>
-              )}
+              ) : null}
             </nav>
 
             <NotificationsCenter isAuthenticated={isAuthenticated} role={role} />
@@ -326,7 +326,7 @@ export function SiteHeader() {
                     Mis datos
                   </Link>
                 )}
-                {!isAuthenticated && (
+                {!isAuthenticated && !isLoading && (
                   <button
                     type="button"
                     onClick={() => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import {
@@ -53,7 +53,9 @@ import {
   archiveBookings,
   BOOKING_HIGHLIGHT_KEY,
   confirmBookingRefund,
+  MAX_BOOKING_RECEIPT_SIZE,
   getAvailableStores,
+  uploadBookingReceipt,
   permanentlyDeleteArchivedBooking,
   permanentlyDeleteArchivedBookings,
   refreshAdminBookings,
@@ -103,10 +105,13 @@ export function AgendaManager() {
   );
   const [deletingAllArchivedBookings, setDeletingAllArchivedBookings] = useState(false);
   const [refundDialogBooking, setRefundDialogBooking] = useState<Booking | null>(null);
+  const [receiptDialogBooking, setReceiptDialogBooking] = useState<Booking | null>(null);
+  const [uploadingReceiptId, setUploadingReceiptId] = useState<string | null>(null);
   const [confirmingRefundId, setConfirmingRefundId] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(Date.now());
   const [highlightedBookingId, setHighlightedBookingId] = useState("");
   const highlightTimeout = useRef<number | null>(null);
+  const receiptFileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const reload = () => setBookings(bookingStore.all());
@@ -530,6 +535,37 @@ export function AgendaManager() {
     }
   }
 
+  async function attachReceipt(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file || !receiptDialogBooking || uploadingReceiptId) return;
+    if (file.size > MAX_BOOKING_RECEIPT_SIZE) {
+      toast.error("El PDF no puede superar los 3 MB.");
+      return;
+    }
+    if (file.type && file.type !== "application/pdf") {
+      toast.error("Seleccioná un archivo PDF.");
+      return;
+    }
+
+    const booking = receiptDialogBooking;
+    setUploadingReceiptId(booking.id);
+    try {
+      const receipt = await uploadBookingReceipt(booking.id, file);
+      setBookings((current) =>
+        current.map((item) => (item.id === booking.id ? { ...item, ...receipt } : item)),
+      );
+      setReceiptDialogBooking((current) =>
+        current?.id === booking.id ? { ...current, ...receipt } : current,
+      );
+      toast.success("Remito adjuntado. El cliente ya puede descargarlo.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo adjuntar el remito.");
+    } finally {
+      setUploadingReceiptId(null);
+    }
+  }
+
   async function copyRefundDestination(booking: Booking) {
     const destination = booking.refundDestination ?? booking.refundCbu;
     if (!destination) return;
@@ -859,7 +895,7 @@ export function AgendaManager() {
                       </Badge>
                       {booking.customer.receiptRequested && (
                         <Badge variant="outline" className="border-emerald-300 text-emerald-400">
-                          Solicitó recibo/remito
+                          Solicitó remito
                         </Badge>
                       )}
                       {booking.paymentAdjustmentMode &&
@@ -974,6 +1010,17 @@ export function AgendaManager() {
                       )}
                     </div>
                     <div className="flex w-full flex-wrap justify-center gap-2 xl:col-start-5 xl:grid xl:grid-cols-3">
+                      {booking.customer.receiptRequested && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="min-w-0 whitespace-normal px-2 text-center leading-tight"
+                          onClick={() => setReceiptDialogBooking(booking)}
+                        >
+                          Adjuntar remito
+                        </Button>
+                      )}
                       {(booking.status !== "cancelled" || reviewCancelledClientPayment) && (
                         <>
                           {!booking.paymentCancellationStatus &&
@@ -1191,6 +1238,65 @@ export function AgendaManager() {
                     : "Confirmar devolución"}
                 </Button>
               )}
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog
+          open={receiptDialogBooking !== null}
+          onOpenChange={(open) => {
+            if (!open && uploadingReceiptId === null) setReceiptDialogBooking(null);
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Remito de la reserva</DialogTitle>
+              <DialogDescription>
+                {receiptDialogBooking
+                  ? `Reserva de ${receiptDialogBooking.customer.fullName}. Podés generar el remito o adjuntar un PDF desde tu dispositivo.`
+                  : ""}
+              </DialogDescription>
+            </DialogHeader>
+            {receiptDialogBooking?.receiptAttached && (
+              <p className="rounded-lg border border-emerald-300/30 bg-emerald-300/5 p-3 text-sm text-emerald-300">
+                Remito adjunto: {receiptDialogBooking.receiptFileName}
+              </p>
+            )}
+            <input
+              ref={receiptFileInput}
+              type="file"
+              accept=".pdf,application/pdf"
+              className="hidden"
+              onChange={(event) => void attachReceipt(event)}
+            />
+            <DialogFooter className="flex-col gap-2 sm:flex-row">
+              <Button asChild variant="outline">
+                <a
+                  href="https://manda-remito.vercel.app/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Generar remito
+                </a>
+              </Button>
+              <Button
+                type="button"
+                className="bg-gold text-primary-foreground hover:bg-gold-soft"
+                disabled={uploadingReceiptId !== null}
+                onClick={() => receiptFileInput.current?.click()}
+              >
+                {uploadingReceiptId === receiptDialogBooking?.id
+                  ? "Adjuntando…"
+                  : "Adjuntar remito"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={uploadingReceiptId !== null}
+                onClick={() => setReceiptDialogBooking(null)}
+              >
+                Cerrar
+              </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

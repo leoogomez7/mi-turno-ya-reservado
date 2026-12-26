@@ -66,6 +66,7 @@ import {
   cancelClientBooking,
   cancelClientPayment,
   createClientBookingPaymentPreference,
+  downloadBookingReceipt,
   getClientBookings,
   permanentlyDeleteArchivedBooking,
   permanentlyDeleteArchivedBookings,
@@ -150,6 +151,7 @@ function MyBookingsPage() {
   );
   const [deletingAllArchivedBookings, setDeletingAllArchivedBookings] = useState(false);
   const [showTransferDetails, setShowTransferDetails] = useState(false);
+  const [downloadingReceiptId, setDownloadingReceiptId] = useState<string | null>(null);
   const [changingPaymentBooking, setChangingPaymentBooking] = useState<Booking | null>(null);
   const [newPaymentMethod, setNewPaymentMethod] =
     useState<NonNullable<Booking["customer"]["paymentMethod"]>>("efectivo");
@@ -337,6 +339,18 @@ function MyBookingsPage() {
       toast.error(error instanceof Error ? error.message : "No se pudo avisar al profesional.");
     } finally {
       setBusyBookingId(null);
+    }
+  }
+
+  async function downloadReceipt(booking: Booking) {
+    if (downloadingReceiptId) return;
+    setDownloadingReceiptId(booking.id);
+    try {
+      await downloadBookingReceipt(booking.id);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo descargar el remito.");
+    } finally {
+      setDownloadingReceiptId(null);
     }
   }
 
@@ -1033,8 +1047,20 @@ function MyBookingsPage() {
                       </Badge>
                       {booking.customer.receiptRequested && (
                         <Badge variant="outline" className="border-emerald-300 text-emerald-400">
-                          Solicitaste recibo/remito
+                          Solicitaste remito
                         </Badge>
+                      )}
+                      {booking.customer.receiptRequested && booking.receiptAttached && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={downloadingReceiptId !== null}
+                          onClick={() => void downloadReceipt(booking)}
+                          className="whitespace-normal text-emerald-300"
+                        >
+                          {downloadingReceiptId === booking.id ? "Descargando…" : "Ver remito"}
+                        </Button>
                       )}
                       {booking.paymentAdjustmentMode &&
                         booking.paymentAdjustmentMode !== "none" && (

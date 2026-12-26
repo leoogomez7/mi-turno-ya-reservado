@@ -12,6 +12,7 @@ export type BookingSlotHold = {
   duration: number;
   expiresAt: number;
 };
+export const MAX_BOOKING_RECEIPT_SIZE = 3 * 1024 * 1024;
 export type StoreDiscountCoupon = {
   code: string;
   discountType: "percent" | "fixed";
@@ -59,7 +60,7 @@ export type StoreContactSettings = Pick<
 >;
 export type StoreCancellationPolicy = Pick<
   StoreSettings,
-  "noRefunds" | "allowRefunds" | "acceptsReceipts" | "refundPercent" | "cancellationWindowMinutes"
+  "noRefunds" | "allowRefunds" | "refundPercent" | "cancellationWindowMinutes"
 >;
 export type StoreMercadoPagoCredentials = {
   publicKeyConfigured: boolean;
@@ -607,6 +608,60 @@ export async function getClientBookings() {
   return request<ClientBookings>("POST", { action: "get-client-bookings" });
 }
 
+export async function uploadBookingReceipt(bookingId: string, file: File) {
+  if (!tokenGetter) throw new Error("Iniciá sesión como administrador para adjuntar un remito.");
+  if (file.size > MAX_BOOKING_RECEIPT_SIZE) throw new Error("El PDF no puede superar los 3 MB.");
+  if (file.type && file.type !== "application/pdf") throw new Error("El archivo debe ser un PDF.");
+
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      typeof reader.result === "string"
+        ? resolve(reader.result)
+        : reject(new Error("No se pudo leer el archivo PDF."));
+    reader.onerror = () => reject(new Error("No se pudo leer el archivo PDF."));
+    reader.readAsDataURL(file);
+  });
+  const pdfBase64 = dataUrl.split(",", 2)[1];
+  if (!pdfBase64) throw new Error("No se pudo preparar el archivo PDF.");
+
+  const result = await request<{
+    booking: { id: string; receiptAttached: true; receiptFileName: string };
+  }>("POST", {
+    action: "upload-booking-receipt",
+    bookingId,
+    fileName: file.name,
+    pdfBase64,
+  });
+  const updatedBooking = snapshot.bookings.find((booking) => booking.id === bookingId);
+  if (updatedBooking) {
+    setSnapshot({
+      ...snapshot,
+      bookings: snapshot.bookings.map((booking) =>
+        booking.id === bookingId ? { ...booking, ...result.booking } : booking,
+      ),
+    });
+  }
+  return result.booking;
+}
+
+export async function downloadBookingReceipt(bookingId: string) {
+  const result = await request<{
+    fileName: string;
+    contentType: "application/pdf";
+    pdfBase64: string;
+  }>("POST", { action: "get-booking-receipt", bookingId });
+  const bytes = Uint8Array.from(atob(result.pdfBase64), (character) => character.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: result.contentType }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = result.fileName;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function getNotifications() {
   return request<{ notifications: BookingNotification[]; newForPrompt: BookingNotification[] }>(
     "POST",
@@ -1066,4 +1121,19 @@ export async function updateStoreCancellationPolicy(policy: StoreCancellationPol
   );
   window.dispatchEvent(new Event("mi-turno-ya:store-changed"));
   return response.settings;
+}
+
+export async function updateStoreReceiptSetting(acceptsReceipts: boolean) {
+  if (!tokenGetter)
+    throw new Error("Iniciá sesión como administrador para modificar la configuración de recibos.");
+  const response = await request<{ code: string; acceptsReceipts: boolean }>("POST", {
+    action: "update-store-receipt-setting",
+    acceptsReceipts,
+  });
+  availableStores = availableStores.map((store) =>
+    store.code === response.code
+      ? { ...store, settings: { ...store.settings, acceptsReceipts: response.acceptsReceipts } }
+      : store,
+  );
+  return response.acceptsReceipts;
 }

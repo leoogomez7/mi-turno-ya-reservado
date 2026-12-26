@@ -54,6 +54,7 @@ import {
   isCloudInitialized,
   saveStoreMercadoPagoCredentials,
   updateStoreCancellationPolicy,
+  updateStoreReceiptSetting,
   updateStoreContact,
   updateStoreLogo,
   updateStoreProfile,
@@ -377,6 +378,7 @@ export function ProfessionalsManager() {
   const [loadingStoreSettings, setLoadingStoreSettings] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
   const [savingCancellationPolicy, setSavingCancellationPolicy] = useState(false);
+  const [savingReceiptSetting, setSavingReceiptSetting] = useState(false);
   const [savingPricingSettings, setSavingPricingSettings] = useState(false);
   const [couponOperation, setCouponOperation] = useState<{
     code: string;
@@ -531,12 +533,11 @@ export function ProfessionalsManager() {
       const saved = await updateStoreCancellationPolicy({
         noRefunds: storeSettings.noRefunds,
         allowRefunds: storeSettings.allowRefunds,
-        acceptsReceipts: storeSettings.acceptsReceipts,
         refundPercent: storeSettings.refundPercent,
         cancellationWindowMinutes: storeSettings.cancellationWindowMinutes,
       });
       setStoreSettings((current) => ({ ...current, ...saved }));
-      toast.success("Políticas y configuración de recibos guardadas en la sucursal.");
+      toast.success("Política de devolución guardada en la sucursal.");
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -545,6 +546,24 @@ export function ProfessionalsManager() {
       );
     } finally {
       setSavingCancellationPolicy(false);
+    }
+  }
+
+  async function saveReceiptSetting(acceptsReceipts: boolean) {
+    if (savingReceiptSetting || !currentStoreCode) return;
+    const previousValue = storeSettings.acceptsReceipts;
+    setStoreSettings((current) => ({ ...current, acceptsReceipts }));
+    setSavingReceiptSetting(true);
+    try {
+      const savedValue = await updateStoreReceiptSetting(acceptsReceipts);
+      setStoreSettings((current) => ({ ...current, acceptsReceipts: savedValue }));
+    } catch (error) {
+      setStoreSettings((current) => ({ ...current, acceptsReceipts: previousValue }));
+      toast.error(
+        error instanceof Error ? error.message : "No se pudo guardar la configuración de recibos.",
+      );
+    } finally {
+      setSavingReceiptSetting(false);
     }
   }
 
@@ -1494,6 +1513,41 @@ export function ProfessionalsManager() {
                 </p>
               </div>
             </div>
+            <div className="mt-5 flex items-start gap-3 rounded-xl border border-border bg-background p-4">
+              <Checkbox
+                id="accepts-receipts"
+                checked={storeSettings.acceptsReceipts}
+                disabled={
+                  loadingStoreSettings || savingReceiptSetting || savingStore || !currentStoreCode
+                }
+                onCheckedChange={(checked) => void saveReceiptSetting(checked === true)}
+              />
+              <div className="space-y-1">
+                <Label htmlFor="accepts-receipts" className="cursor-pointer text-sm font-medium">
+                  ¿Acepta generar remito?
+                </Label>
+                <p className="text-sm text-muted-foreground">
+                  Si lo activás, tus clientes podrán solicitar un comprobante al reservar. Se guarda
+                  automáticamente al cambiarlo.
+                </p>
+                {savingReceiptSetting && (
+                  <p className="text-xs text-muted-foreground" role="status">
+                    Guardando…
+                  </p>
+                )}
+                {storeSettings.acceptsReceipts && (
+                  <Button asChild type="button" variant="outline" className="mt-2">
+                    <a
+                      href="https://manda-remito.vercel.app/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Generar remito
+                    </a>
+                  </Button>
+                )}
+              </div>
+            </div>
             <div className="mt-5 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_220px_auto]">
               <Field label="Nombre de la sucursal">
                 <Input
@@ -2093,38 +2147,6 @@ export function ProfessionalsManager() {
                   />
                 </Field>
               </div>
-              <div className="mt-5 flex items-start gap-3 rounded-xl border border-border bg-background p-4">
-                <Checkbox
-                  id="accepts-receipts"
-                  checked={storeSettings.acceptsReceipts}
-                  disabled={loadingStoreSettings || savingCancellationPolicy}
-                  onCheckedChange={(checked) =>
-                    setStoreSettings((current) => ({
-                      ...current,
-                      acceptsReceipts: checked === true,
-                    }))
-                  }
-                />
-                <div className="space-y-1">
-                  <Label htmlFor="accepts-receipts" className="cursor-pointer text-sm font-medium">
-                    ¿Acepta generar recibo/remito?
-                  </Label>
-                  <p className="text-sm text-muted-foreground">
-                    Si lo activás, tus clientes podrán solicitar un comprobante al reservar.
-                  </p>
-                  {storeSettings.acceptsReceipts && (
-                    <Button asChild type="button" variant="outline" className="mt-2">
-                      <a
-                        href="https://manda-remito.vercel.app/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Generar recibo/remito
-                      </a>
-                    </Button>
-                  )}
-                </div>
-              </div>
             </div>
             <Button
               type="button"
@@ -2132,7 +2154,7 @@ export function ProfessionalsManager() {
               onClick={() => void saveCancellationPolicy()}
               className="mt-5 bg-gold text-primary-foreground hover:bg-gold-soft"
             >
-              {savingCancellationPolicy ? "Guardando…" : "Guardar políticas y recibos"}
+              {savingCancellationPolicy ? "Guardando…" : "Guardar política de devolución"}
             </Button>
           </section>
 

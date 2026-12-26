@@ -26,6 +26,8 @@ export interface Booking {
   id: string;
   storeCode?: string;
   customer: Customer;
+  receiptAttached?: boolean;
+  receiptFileName?: string;
   barberId: string;
   serviceIds: string[];
   date: string;

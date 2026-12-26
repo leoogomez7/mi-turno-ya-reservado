@@ -832,7 +832,6 @@ function validateCancellationPolicy(value) {
     Array.isArray(value) ||
     typeof value.noRefunds !== "boolean" ||
     typeof value.allowRefunds !== "boolean" ||
-    (value.acceptsReceipts !== undefined && typeof value.acceptsReceipts !== "boolean") ||
     !Number.isInteger(value.refundPercent) ||
     value.refundPercent < 0 ||
     value.refundPercent > 100 ||
@@ -847,7 +846,6 @@ function validateCancellationPolicy(value) {
     refundPercent: value.refundPercent,
     cancellationWindowMinutes: value.cancellationWindowMinutes,
   };
-  if (typeof value.acceptsReceipts === "boolean") policy.acceptsReceipts = value.acceptsReceipts;
   return policy;
 }
 
@@ -963,6 +961,14 @@ async function database() {
       id TEXT PRIMARY KEY,
       value TEXT NOT NULL,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`,
+      `CREATE TABLE IF NOT EXISTS booking_receipts (
+      booking_id TEXT PRIMARY KEY,
+      store_code TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      content_type TEXT NOT NULL,
+      pdf_base64 TEXT NOT NULL,
+      uploaded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`,
       `CREATE TABLE IF NOT EXISTS notifications (
       id TEXT PRIMARY KEY,
@@ -2875,6 +2881,148 @@ export default async function handler(request, response) {
     return response.status(400).json({ error: "El cuerpo JSON no es válido." });
   }
   if (request.method === "POST") {
+    if (user && ["upload-booking-receipt", "get-booking-receipt"].includes(body?.action)) {
+      try {
+        if (!user.emailVerified)
+          return response.status(403).json({ error: "Verificá tu correo para gestionar remitos." });
+        const account = await db.execute({
+          sql: "SELECT role, store_code FROM account_roles WHERE user_id = ?",
+          args: [user.id],
+        });
+        const role = String(account.rows[0]?.role ?? "");
+        const storeCode = normalizeStoreCode(account.rows[0]?.store_code);
+        if (!["admin", "client"].includes(role))
+          return response
+            .status(403)
+            .json({ error: "Configurá tu cuenta para gestionar remitos." });
+        const bookingId = typeof body.bookingId === "string" ? body.bookingId.trim() : "";
+        if (!bookingId || bookingId.length > 200)
+          return response.status(400).json({ error: "Identificador de turno inválido." });
+
+        if (body.action === "upload-booking-receipt") {
+          if (role !== "admin" || !storeCode)
+            return response
+              .status(403)
+              .json({ error: "Solo el administrador de la sucursal puede adjuntar remitos." });
+          const fileName =
+            typeof body.fileName === "string" && body.fileName.trim().length <= 255
+              ? body.fileName.trim()
+              : "";
+          const pdfBase64 = typeof body.pdfBase64 === "string" ? body.pdfBase64 : "";
+          const maxBase64Length = Math.ceil((3 * 1024 * 1024) / 3) * 4;
+          if (
+            !fileName ||
+            !/^[A-Za-z0-9+/]+={0,2}$/.test(pdfBase64) ||
+            pdfBase64.length > maxBase64Length
+          )
+            return response
+              .status(400)
+              .json({ error: "El archivo debe ser un PDF válido de hasta 3 MB." });
+          const pdf = Buffer.from(pdfBase64, "base64");
+          if (
+            pdf.length > 3 * 1024 * 1024 ||
+            pdf.toString("base64") !== pdfBase64 ||
+            pdf.subarray(0, 5).toString("ascii") !== "%PDF-"
+          )
+            return response
+              .status(400)
+              .json({ error: "El archivo debe ser un PDF válido de hasta 3 MB." });
+          const safeFileName = fileName
+            .replace(/[^A-Za-z0-9._-]/g, "_")
+            .slice(0, 120)
+            .replace(/\.pdf$/i, "");
+          const finalFileName = `${safeFileName || "remito"}.pdf`;
+          const transaction = await db.transaction("write");
+          try {
+            const bookingResult = await transaction.execute({
+              sql: "SELECT value FROM bookings WHERE id = ?",
+              args: [bookingId],
+            });
+            if (!bookingResult.rows[0])
+              throw Object.assign(new Error("No encontramos ese turno."), { statusCode: 404 });
+            const previousValue = String(bookingResult.rows[0].value);
+            const booking = JSON.parse(previousValue);
+            if (normalizeStoreCode(booking.storeCode) !== storeCode)
+              throw Object.assign(new Error("El turno no corresponde a tu sucursal."), {
+                statusCode: 403,
+              });
+            if (booking.customer?.receiptRequested !== true)
+              throw Object.assign(new Error("El cliente no solicitó un remito para este turno."), {
+                statusCode: 409,
+              });
+            booking.receiptAttached = true;
+            booking.receiptFileName = finalFileName;
+            const updated = await transaction.execute({
+              sql: "UPDATE bookings SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND value = ?",
+              args: [JSON.stringify(booking), bookingId, previousValue],
+            });
+            if (!updated.rowsAffected)
+              throw Object.assign(
+                new Error("El turno cambió mientras se adjuntaba el remito. Volvé a intentarlo."),
+                { statusCode: 409 },
+              );
+            await transaction.execute({
+              sql: `INSERT INTO booking_receipts
+                (booking_id, store_code, file_name, content_type, pdf_base64, uploaded_at)
+                VALUES (?, ?, ?, 'application/pdf', ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(booking_id) DO UPDATE SET
+                  store_code = excluded.store_code,
+                  file_name = excluded.file_name,
+                  content_type = excluded.content_type,
+                  pdf_base64 = excluded.pdf_base64,
+                  uploaded_at = CURRENT_TIMESTAMP`,
+              args: [bookingId, storeCode, finalFileName, pdfBase64],
+            });
+            await transaction.commit();
+            return response.status(200).json({
+              booking: {
+                id: bookingId,
+                receiptAttached: true,
+                receiptFileName: finalFileName,
+              },
+            });
+          } catch (error) {
+            await transaction.rollback().catch(() => undefined);
+            throw error;
+          }
+        }
+
+        const bookingResult = await db.execute({
+          sql: "SELECT value FROM bookings WHERE id = ?",
+          args: [bookingId],
+        });
+        if (!bookingResult.rows[0])
+          return response.status(404).json({ error: "No encontramos ese turno." });
+        const booking = JSON.parse(String(bookingResult.rows[0].value));
+        if (booking.receiptAttached !== true)
+          return response.status(404).json({ error: "Todavía no hay un remito adjunto." });
+        if (
+          (role === "client" && booking.customer?.email?.trim().toLowerCase() !== user.email) ||
+          (role === "admin" && (!storeCode || normalizeStoreCode(booking.storeCode) !== storeCode))
+        )
+          return response
+            .status(403)
+            .json({ error: "No tenés permiso para descargar el remito de este turno." });
+        const receipt = await db.execute({
+          sql: `SELECT file_name, content_type, pdf_base64
+            FROM booking_receipts WHERE booking_id = ? AND store_code = ?`,
+          args: [bookingId, normalizeStoreCode(booking.storeCode)],
+        });
+        if (!receipt.rows[0])
+          return response.status(404).json({ error: "No encontramos el archivo del remito." });
+        return response.status(200).json({
+          fileName: String(receipt.rows[0].file_name),
+          contentType: "application/pdf",
+          pdfBase64: String(receipt.rows[0].pdf_base64),
+        });
+      } catch (error) {
+        const statusCode = Number.isInteger(error?.statusCode) ? error.statusCode : 500;
+        if (statusCode === 500) console.error("No se pudo gestionar el remito", error);
+        return response.status(statusCode).json({
+          error: error instanceof Error ? error.message : "No se pudo gestionar el remito.",
+        });
+      }
+    }
     if (body?.action === "get-booking-slot-holds") {
       const storeCode = normalizeStoreCode(request.headers["x-store-code"]);
       const barberId = typeof body.barberId === "string" ? body.barberId.trim() : "";
@@ -4884,6 +5032,10 @@ export default async function handler(request, response) {
               args: [code, previousCode],
             });
             await transaction.execute({
+              sql: "UPDATE booking_receipts SET store_code = ? WHERE store_code = ?",
+              args: [code, previousCode],
+            });
+            await transaction.execute({
               sql: "UPDATE subscription_orders SET store_code = ? WHERE store_code = ?",
               args: [code, previousCode],
             });
@@ -4956,6 +5108,38 @@ export default async function handler(request, response) {
             error instanceof Error
               ? error.message
               : "No se pudieron guardar las políticas de cancelación.",
+        });
+      }
+    }
+    if (user && body?.action === "update-store-receipt-setting") {
+      try {
+        const roleResult = await db.execute({
+          sql: "SELECT role, store_code FROM account_roles WHERE user_id = ?",
+          args: [user.id],
+        });
+        const storeCode = normalizeStoreCode(roleResult.rows[0]?.store_code);
+        if (roleResult.rows[0]?.role !== "admin" || !user.emailVerified || !storeCode) {
+          return response
+            .status(403)
+            .json({ error: "Solo un administrador puede modificar la configuración de recibos." });
+        }
+        if (typeof body.acceptsReceipts !== "boolean")
+          return response.status(400).json({ error: "Indicá si la sucursal acepta recibos." });
+        const settings = await updateStoreSettings(db, storeCode, user.id, (current) => ({
+          ...current,
+          acceptsReceipts: body.acceptsReceipts,
+        }));
+        return response.status(200).json({
+          code: storeCode,
+          acceptsReceipts: settings.acceptsReceipts,
+        });
+      } catch (error) {
+        console.error("No se pudo guardar la configuración de recibos", error);
+        return response.status(Number.isInteger(error?.statusCode) ? error.statusCode : 500).json({
+          error:
+            error instanceof Error
+              ? error.message
+              : "No se pudo guardar la configuración de recibos.",
         });
       }
     }
@@ -5611,6 +5795,15 @@ export default async function handler(request, response) {
           record.cancellationPolicyAtBooking = priorRecord.cancellationPolicyAtBooking;
         if (body.collection === "bookings")
           record.pricingPolicyAtBooking = priorRecord.pricingPolicyAtBooking;
+        if (body.collection === "bookings") {
+          if (priorRecord.receiptAttached === true) {
+            record.receiptAttached = true;
+            record.receiptFileName = priorRecord.receiptFileName;
+          } else {
+            delete record.receiptAttached;
+            delete record.receiptFileName;
+          }
+        }
         if (
           body.collection === "bookings" &&
           role === "admin" &&
