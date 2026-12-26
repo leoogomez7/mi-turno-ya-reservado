@@ -55,7 +55,7 @@ async function serveSeoFile(req, res, pathname) {
 
   if (pathname === "/robots.txt") {
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
-    const body = `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /agenda\nDisallow: /estadisticas\nDisallow: /configuracion\nDisallow: /profesionales\nDisallow: /plan\nDisallow: /mis-turnos\nDisallow: /mis-datos\nDisallow: /book\nSitemap: ${origin}/sitemap.xml\n`;
+    const body = `User-agent: *\nAllow: /\nDisallow: /api/\nAllow: /api/data\nDisallow: /admin\nDisallow: /agenda\nDisallow: /estadisticas\nDisallow: /configuracion\nDisallow: /profesionales\nDisallow: /plan\nDisallow: /mis-turnos\nDisallow: /mis-datos\nDisallow: /book\nSitemap: ${origin}/sitemap.xml\n`;
     return res.end(req.method === "HEAD" ? undefined : body);
   }
 
@@ -94,6 +94,7 @@ export default async function handler(req, res) {
   }
 
   if (url.pathname === "/api/data") {
+    res.setHeader("X-Robots-Tag", "noindex");
     return dataHandler(req, res);
   }
 
