@@ -99,6 +99,7 @@ export function AgendaManager() {
   const [bookingSearch, setBookingSearch] = useState("");
   const [bookingPage, setBookingPage] = useState(1);
   const [restoringBookingId, setRestoringBookingId] = useState<string | null>(null);
+  const [archivedBookingPage, setArchivedBookingPage] = useState(1);
   const [restoringAllArchivedBookings, setRestoringAllArchivedBookings] = useState(false);
   const [permanentlyDeletingBookingId, setPermanentlyDeletingBookingId] = useState<string | null>(
     null,
@@ -616,6 +617,15 @@ export function AgendaManager() {
       .replace(/[\u0300-\u036f]/g, "");
     return normalizedArchiveSearch.split(/\s+/).every((term) => searchable.includes(term));
   });
+  const totalArchivedBookingPages = Math.ceil(filteredArchivedBookings.length / 15);
+  const currentArchivedBookingPage = Math.min(
+    archivedBookingPage,
+    Math.max(totalArchivedBookingPages, 1),
+  );
+  const paginatedArchivedBookings = filteredArchivedBookings.slice(
+    (currentArchivedBookingPage - 1) * 15,
+    currentArchivedBookingPage * 15,
+  );
   const visibleBookings = bookings
     .filter(
       (booking) =>
@@ -1349,7 +1359,10 @@ export function AgendaManager() {
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={archiveSearch}
-                onChange={(event) => setArchiveSearch(event.target.value)}
+                onChange={(event) => {
+                  setArchiveSearch(event.target.value);
+                  setArchivedBookingPage(1);
+                }}
                 placeholder="Buscar en los turnos archivados…"
                 className="pl-9"
                 aria-label="Buscar turnos archivados"
@@ -1363,7 +1376,7 @@ export function AgendaManager() {
               </p>
             ) : (
               <div className="space-y-2">
-                {filteredArchivedBookings.map((booking) => {
+                {paginatedArchivedBookings.map((booking) => {
                   const professional = getBarber(booking.barberId);
                   const services = booking.serviceIds
                     .map((id) => getProfessionalService(booking.barberId, id)?.name)
@@ -1438,6 +1451,38 @@ export function AgendaManager() {
                     </article>
                   );
                 })}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+                  <p className="text-xs text-muted-foreground" aria-live="polite">
+                    Mostrando {(currentArchivedBookingPage - 1) * 15 + 1}–
+                    {Math.min(currentArchivedBookingPage * 15, filteredArchivedBookings.length)} de{" "}
+                    {filteredArchivedBookings.length} turnos archivados
+                  </p>
+                  {totalArchivedBookingPages > 1 && (
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={currentArchivedBookingPage === 1}
+                        onClick={() => setArchivedBookingPage(currentArchivedBookingPage - 1)}
+                      >
+                        Anterior
+                      </Button>
+                      <span className="self-center text-xs text-muted-foreground">
+                        Página {currentArchivedBookingPage} de {totalArchivedBookingPages}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={currentArchivedBookingPage === totalArchivedBookingPages}
+                        onClick={() => setArchivedBookingPage(currentArchivedBookingPage + 1)}
+                      >
+                        Siguiente
+                      </Button>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
             <DialogFooter>

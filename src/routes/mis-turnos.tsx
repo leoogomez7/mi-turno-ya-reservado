@@ -144,6 +144,7 @@ function MyBookingsPage() {
   const [bookingSearch, setBookingSearch] = useState("");
   const [bookingPage, setBookingPage] = useState(1);
   const [archiveSearch, setArchiveSearch] = useState("");
+  const [archivedBookingPage, setArchivedBookingPage] = useState(1);
   const [restoringBookingId, setRestoringBookingId] = useState<string | null>(null);
   const [restoringAllArchivedBookings, setRestoringAllArchivedBookings] = useState(false);
   const [permanentlyDeletingBookingId, setPermanentlyDeletingBookingId] = useState<string | null>(
@@ -821,6 +822,15 @@ function MyBookingsPage() {
   const filteredVisibleBookings = filterBookings(visibleBookings, bookingSearch);
   const filteredArchivedBookings = filterBookings(archivedBookings, archiveSearch);
   const eligibleVisibleBookings = filteredVisibleBookings.filter(canArchiveBooking);
+  const totalArchivedBookingPages = Math.ceil(filteredArchivedBookings.length / 15);
+  const currentArchivedBookingPage = Math.min(
+    archivedBookingPage,
+    Math.max(totalArchivedBookingPages, 1),
+  );
+  const paginatedArchivedBookings = filteredArchivedBookings.slice(
+    (currentArchivedBookingPage - 1) * 15,
+    currentArchivedBookingPage * 15,
+  );
   const totalBookingPages = Math.ceil(filteredVisibleBookings.length / 15);
   const currentBookingPage = Math.min(bookingPage, Math.max(totalBookingPages, 1));
   const paginatedBookings = filteredVisibleBookings.slice(
@@ -1160,7 +1170,9 @@ function MyBookingsPage() {
                             onClick={() => void downloadReceipt(booking)}
                             className="min-w-0 whitespace-normal px-2 text-center leading-tight text-emerald-300"
                           >
-                            {downloadingReceiptId === booking.id ? "Descargando…" : "Descargar remito"}
+                            {downloadingReceiptId === booking.id
+                              ? "Descargando…"
+                              : "Descargar remito"}
                           </Button>
                         )}
                         {isActiveBooking &&
@@ -1563,7 +1575,10 @@ function MyBookingsPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={archiveSearch}
-              onChange={(event) => setArchiveSearch(event.target.value)}
+              onChange={(event) => {
+                setArchiveSearch(event.target.value);
+                setArchivedBookingPage(1);
+              }}
               placeholder="Buscar en los turnos archivados…"
               className="pl-9"
               aria-label="Buscar turnos archivados"
@@ -1577,7 +1592,7 @@ function MyBookingsPage() {
             </p>
           ) : (
             <div className="space-y-2">
-              {filteredArchivedBookings.map((booking) => {
+              {paginatedArchivedBookings.map((booking) => {
                 const professional =
                   professionals.find(
                     (item) => item.id === booking.barberId && item.storeCode === booking.storeCode,
@@ -1683,6 +1698,38 @@ function MyBookingsPage() {
                   </article>
                 );
               })}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+                <p className="text-xs text-muted-foreground" aria-live="polite">
+                  Mostrando {(currentArchivedBookingPage - 1) * 15 + 1}–
+                  {Math.min(currentArchivedBookingPage * 15, filteredArchivedBookings.length)} de{" "}
+                  {filteredArchivedBookings.length} turnos archivados
+                </p>
+                {totalArchivedBookingPages > 1 && (
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={currentArchivedBookingPage === 1}
+                      onClick={() => setArchivedBookingPage(currentArchivedBookingPage - 1)}
+                    >
+                      Anterior
+                    </Button>
+                    <span className="self-center text-xs text-muted-foreground">
+                      Página {currentArchivedBookingPage} de {totalArchivedBookingPages}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={currentArchivedBookingPage === totalArchivedBookingPages}
+                      onClick={() => setArchivedBookingPage(currentArchivedBookingPage + 1)}
+                    >
+                      Siguiente
+                    </Button>
+                  </div>
+                )}
+              </div>
             </div>
           )}
           <DialogFooter>
