@@ -1050,18 +1050,6 @@ function MyBookingsPage() {
                           Solicitaste remito
                         </Badge>
                       )}
-                      {booking.customer.receiptRequested && booking.receiptAttached && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={downloadingReceiptId !== null}
-                          onClick={() => void downloadReceipt(booking)}
-                          className="whitespace-normal text-emerald-300"
-                        >
-                          {downloadingReceiptId === booking.id ? "Descargando…" : "Ver remito"}
-                        </Button>
-                      )}
                       {booking.paymentAdjustmentMode &&
                         booking.paymentAdjustmentMode !== "none" && (
                           <Badge variant="outline" className="border-emerald-300 text-emerald-400">
@@ -1160,8 +1148,21 @@ function MyBookingsPage() {
                     {(isActiveBooking ||
                       canRequestPaymentCancellation ||
                       needsPaymentAcknowledgement ||
+                      (booking.customer.receiptRequested && booking.receiptAttached) ||
                       (canArchive && canArchiveBooking(booking))) && (
                       <div className="flex w-full flex-wrap justify-center gap-2 xl:col-start-5 xl:grid xl:grid-cols-3">
+                        {booking.customer.receiptRequested && booking.receiptAttached && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={downloadingReceiptId !== null}
+                            onClick={() => void downloadReceipt(booking)}
+                            className="min-w-0 whitespace-normal px-2 text-center leading-tight text-emerald-300"
+                          >
+                            {downloadingReceiptId === booking.id ? "Descargando…" : "Ver remito"}
+                          </Button>
+                        )}
                         {isActiveBooking &&
                           !hasPaymentReport &&
                           booking.paymentStatus !== "approved" && (

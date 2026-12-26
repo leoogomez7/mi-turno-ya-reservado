@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { Globe, Instagram } from "lucide-react";
 import { LoadingScreen } from "@/components/loading-screen";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
@@ -84,27 +85,6 @@ function RootRedirect() {
             Ingresá o creá una cuenta. Para reservar, abrí el enlace de la sucursal que querés
             visitar.
           </p>
-          <nav
-            aria-label="Más información"
-            className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm"
-          >
-            <a
-              href="https://www.instagram.com/lrg.web.developer"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-gold underline-offset-4 hover:underline"
-            >
-              Instagram de LRG Web Developer
-            </a>
-            <a
-              href="https://lrg-web-developer.vercel.app"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-gold underline-offset-4 hover:underline"
-            >
-              Proyectos de LRG Web Developer
-            </a>
-          </nav>
           <Button
             type="button"
             className="mt-7 bg-gold text-primary-foreground hover:bg-gold-soft"
@@ -112,6 +92,31 @@ function RootRedirect() {
           >
             Ingresar o crear cuenta
           </Button>
+          <p className="mt-5 text-sm text-muted-foreground">
+            Si desea realizar alguna página web, seguinos en Instagram y conocé LRG Web Developer:
+          </p>
+          <nav aria-label="Más información" className="mt-3 flex justify-center gap-5">
+            <a
+              href="https://www.instagram.com/lrg.web.developer"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Instagram de LRG Web Developer"
+              title="Instagram de LRG Web Developer"
+              className="text-gold transition-colors hover:text-gold-soft"
+            >
+              <Instagram aria-hidden="true" className="h-5 w-5" />
+            </a>
+            <a
+              href="https://lrg-web-developer.vercel.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Proyectos de LRG Web Developer"
+              title="Proyectos de LRG Web Developer"
+              className="text-gold transition-colors hover:text-gold-soft"
+            >
+              <Globe aria-hidden="true" className="h-5 w-5" />
+            </a>
+          </nav>
         </section>
       </main>
     </div>
