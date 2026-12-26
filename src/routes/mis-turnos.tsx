@@ -1160,7 +1160,7 @@ function MyBookingsPage() {
                             onClick={() => void downloadReceipt(booking)}
                             className="min-w-0 whitespace-normal px-2 text-center leading-tight text-emerald-300"
                           >
-                            {downloadingReceiptId === booking.id ? "Descargando…" : "Ver remito"}
+                            {downloadingReceiptId === booking.id ? "Descargando…" : "Descargar remito"}
                           </Button>
                         )}
                         {isActiveBooking &&
