@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { LogOut, Menu } from "lucide-react";
-import logo from "../../logo.png";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -110,7 +109,7 @@ export function SiteHeader() {
           <Link to="/" className="flex shrink-0 items-center gap-1 sm:gap-2">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gold/50 bg-black shadow-[0_0_18px_rgba(234,179,8,0.18)] sm:h-10 sm:w-10 md:h-12 md:w-12">
               <img
-                src={logo}
+                src="/logo.png"
                 alt="Mi Turno Ya Reservado"
                 className="h-full w-full object-cover object-center"
               />
@@ -246,7 +245,11 @@ export function SiteHeader() {
             <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-4">
               <SheetHeader className="flex-row items-center gap-3 space-y-0 border-b border-border pb-3 pr-10 text-left">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gold/50 bg-black shadow-[0_0_14px_rgba(234,179,8,0.16)]">
-                  <img src={logo} alt="" className="h-full w-full object-cover object-center" />
+                  <img
+                    src="/logo.png"
+                    alt=""
+                    className="h-full w-full object-cover object-center"
+                  />
                 </span>
                 <div className="min-w-0 flex-1">
                   <SheetTitle className="truncate font-display text-base leading-tight">

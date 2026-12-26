@@ -1,8 +1,34 @@
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 import tailwindcss from "@tailwindcss/vite";
+
+function logoAssetPlugin(): Plugin {
+  const logoPath = resolve(process.cwd(), "src", "assets", "logo.png");
+
+  return {
+    name: "logo-public-asset",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (request.url?.split("?")[0] !== "/logo.png") return next();
+        if (request.method !== "GET" && request.method !== "HEAD") return next();
+        response.setHeader("Content-Type", "image/png");
+        response.setHeader("Cache-Control", "public, max-age=3600");
+        response.end(request.method === "HEAD" ? undefined : readFileSync(logoPath));
+      });
+    },
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "logo.png",
+        source: readFileSync(logoPath),
+      });
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
@@ -51,6 +77,6 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
-    plugins: [tanstackStart(), react(), tsconfigPaths(), tailwindcss()],
+    plugins: [logoAssetPlugin(), tanstackStart(), react(), tsconfigPaths(), tailwindcss()],
   };
 });
