@@ -8,6 +8,7 @@ import {
   Scripts,
   useRouterState,
 } from "@tanstack/react-router";
+import { Globe, Instagram } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
@@ -191,15 +192,36 @@ function RootComponent() {
             <div className="flex-1">
               <Outlet />
             </div>
-            <footer className="border-t border-border/60 bg-background/80 px-4 py-4 text-center text-xs text-muted-foreground backdrop-blur-xl">
-              <a
-                href="https://lrg-web-developer.vercel.app"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="transition-colors hover:text-gold"
-              >
-                Web diseñada por lrg-web-developer.vercel.app
-              </a>
+            <footer className="border-t border-border/60 bg-background/80 px-4 py-6 text-center text-xs text-muted-foreground backdrop-blur-xl">
+              <p>
+                © {new Date().getFullYear()} Mi Turno Ya Reservado. Todos los derechos reservados.
+              </p>
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+                <span>
+                  Si desea realizar alguna página web, seguinos en Instagram y conocé LRG Web
+                  Developer.
+                </span>
+                <a
+                  href="https://www.instagram.com/lrg.web.developer"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Instagram de LRG Web Developer"
+                  className="inline-flex items-center gap-1 underline underline-offset-2 transition-colors hover:text-gold"
+                >
+                  <Instagram aria-hidden="true" className="h-3.5 w-3.5" />
+                  Instagram
+                </a>
+                <a
+                  href="https://lrg-web-developer.vercel.app"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="LRG Web Developer"
+                  className="inline-flex items-center gap-1 underline underline-offset-2 transition-colors hover:text-gold"
+                >
+                  <Globe aria-hidden="true" className="h-3.5 w-3.5" />
+                  LRG Web Developer
+                </a>
+              </div>
             </footer>
           </div>
           <Toaster theme="dark" position="top-center" />
