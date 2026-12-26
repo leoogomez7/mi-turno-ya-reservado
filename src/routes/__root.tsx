@@ -125,30 +125,39 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "Mi Turno Ya" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
-      { title: "Reserva tu turno" },
+      { title: "Mi Turno Ya Reservado" },
       {
         name: "description",
         content:
           "Encontrá sucursales y profesionales, consultá servicios y reservá tu próximo turno online de forma simple.",
       },
-      { property: "og:title", content: "Reserva tu turno" },
+      { property: "og:title", content: "Mi Turno Ya Reservado" },
       {
         property: "og:description",
         content: "Encontrá sucursales y reservá turnos online de forma simple.",
       },
       { property: "og:type", content: "website" },
-      { name: "twitter:title", content: "Reserva tu turno" },
+      {
+        property: "og:image",
+        content: "https://mi-turno-ya-reservado.vercel.app/favicon.png",
+      },
+      { property: "og:image:alt", content: "Logo de Mi Turno Ya Reservado" },
+      { name: "twitter:title", content: "Mi Turno Ya Reservado" },
       {
         name: "twitter:description",
         content: "Encontrá sucursales y reservá turnos online de forma simple.",
       },
       { name: "twitter:card", content: "summary_large_image" },
+      {
+        name: "twitter:image",
+        content: "https://mi-turno-ya-reservado.vercel.app/favicon.png",
+      },
     ],
     links: [
       { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "icon", type: "image/png", sizes: "512x512", href: "/logo.png?v=12" },
-      { rel: "shortcut icon", type: "image/png", sizes: "512x512", href: "/logo.png?v=12" },
-      { rel: "apple-touch-icon", sizes: "512x512", href: "/logo.png?v=12" },
+      { rel: "icon", type: "image/png", sizes: "512x512", href: "/favicon.png" },
+      { rel: "shortcut icon", type: "image/png", sizes: "512x512", href: "/favicon.png" },
+      { rel: "apple-touch-icon", sizes: "512x512", href: "/favicon.png" },
       {
         rel: "stylesheet",
         href: appCss,

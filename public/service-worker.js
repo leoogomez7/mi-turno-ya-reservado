@@ -9,8 +9,8 @@ self.addEventListener("push", (event) => {
   const title = typeof payload.title === "string" ? payload.title : "Mi Turno Ya Reservado";
   const options = {
     body: typeof payload.body === "string" ? payload.body : "Tenés una nueva notificación.",
-    icon: "/logo.png",
-    badge: "/logo.png",
+    icon: "/favicon.png",
+    badge: "/favicon.png",
     tag: typeof payload.tag === "string" ? payload.tag : "mi-turno-notification",
     data: {
       url: typeof payload.url === "string" ? payload.url : "/",
