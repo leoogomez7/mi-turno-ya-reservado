@@ -10,5 +10,4 @@ Disallow: /plan
 Disallow: /mis-turnos
 Disallow: /mis-datos
 Disallow: /book
-Disallow: /reserva
 Sitemap: https://mi-turno-ya-reservado.vercel.app/sitemap.xml
