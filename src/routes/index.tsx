@@ -12,7 +12,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Encontrá sucursales, equipos, servicios y ubicaciones, y reservá turnos online fácilmente. Seguinos en Instagram y conocé LRG Web Developer.",
+          "Encontrá sucursales, equipos, servicios y ubicaciones, y reservá turnos online fácilmente. Si desea realizar alguna página web, seguinos en Instagram y conocé LRG Web Developer.",
       },
       { name: "robots", content: "index, follow" },
       {
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/")({
       {
         property: "og:description",
         content:
-          "Encontrá sucursales, equipos, servicios y ubicaciones, y reservá turnos online fácilmente. Seguinos en Instagram y conocé LRG Web Developer.",
+          "Encontrá sucursales, equipos, servicios y ubicaciones, y reservá turnos online fácilmente. Si desea realizar alguna página web, seguinos en Instagram y conocé LRG Web Developer.",
       },
       { name: "twitter:title", content: "Reserva tu turno" },
       {
