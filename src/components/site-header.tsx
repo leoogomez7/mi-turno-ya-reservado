@@ -111,7 +111,9 @@ export function SiteHeader() {
             <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gold/50 bg-black shadow-[0_0_18px_rgba(234,179,8,0.18)] sm:h-10 sm:w-10 md:h-12 md:w-12">
               <img
                 src={logo}
-                alt="Mi Turno Ya Reservado"
+                alt=""
+                width={526}
+                height={528}
                 className="h-full w-full object-cover object-center"
               />
             </span>

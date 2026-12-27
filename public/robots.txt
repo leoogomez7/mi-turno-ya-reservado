@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
+Agentmap: /.well-known/ard.json
 Disallow: /api/
 Disallow: /admin
 Disallow: /agenda
