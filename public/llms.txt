@@ -1,0 +1,18 @@
+# Mi Turno Ya Reservado
+
+Mi Turno Ya Reservado es una plataforma web para reservar y gestionar turnos online en sucursales y con profesionales.
+
+## Funcionalidades
+
+- Los clientes pueden reservar turnos desde el enlace público de su sucursal y consultar sus reservas en su cuenta.
+- Administradores y profesionales pueden gestionar sucursales, profesionales, agendas y reservas.
+- La aplicación está disponible en dispositivos móviles y de escritorio.
+
+## Páginas
+
+- [Inicio](https://mi-turno-ya-reservado.vercel.app/): acceso al sitio e inicio de sesión.
+- [Reservas](https://mi-turno-ya-reservado.vercel.app/book): consulta de sucursales disponibles.
+- [Agenda](https://mi-turno-ya-reservado.vercel.app/agenda): gestión de turnos para cuentas administradoras.
+- [Mis turnos](https://mi-turno-ya-reservado.vercel.app/mis-turnos): consulta de reservas para clientes.
+
+Las páginas de gestión y las consultas personales requieren iniciar sesión. Para reservar en una sucursal específica, utiliza su enlace público.
