@@ -20,13 +20,7 @@ export function LoadingScreen({
           <span className="brand-loader__orbit brand-loader__orbit--outer" />
           <span className="brand-loader__orbit brand-loader__orbit--inner" />
           <span className="brand-loader__logo-wrap">
-            <img
-              className="brand-loader__logo"
-              src={logo}
-              alt=""
-              width={526}
-              height={528}
-            />
+            <img className="brand-loader__logo" src={logo} alt="" width={526} height={528} />
           </span>
         </div>
 
