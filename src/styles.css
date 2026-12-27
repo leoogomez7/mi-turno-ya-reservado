@@ -11,8 +11,8 @@
   font-display: swap;
   src: url("./assets/fonts/outfit-latin.woff2") format("woff2");
   unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
-    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 @font-face {
@@ -22,8 +22,8 @@
   font-display: swap;
   src: url("./assets/fonts/figtree-latin.woff2") format("woff2");
   unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
-    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 @theme inline {
@@ -109,12 +109,47 @@
   --chart-5: oklch(0.85 0.05 85);
 }
 
+@supports not (color: oklch(0 0 0)) {
+  :root {
+    --background: #111114;
+    --foreground: #f6f5f1;
+    --surface: #1c1d1f;
+    --surface-foreground: #f6f5f1;
+    --card: #1a1a1d;
+    --card-foreground: #f6f5f1;
+    --popover: #1a1a1d;
+    --popover-foreground: #f6f5f1;
+    --primary: #ddb049;
+    --primary-foreground: #111114;
+    --gold: #ddb049;
+    --gold-soft: #ead297;
+    --secondary: #252629;
+    --secondary-foreground: #f6f5f1;
+    --muted: #252629;
+    --muted-foreground: #9b9891;
+    --accent: #343538;
+    --accent-foreground: #f6f5f1;
+    --destructive: #e23532;
+    --destructive-foreground: #f8f8f8;
+    --border: rgba(255, 255, 255, 0.08);
+    --input: rgba(255, 255, 255, 0.12);
+    --ring: rgba(221, 176, 73, 0.6);
+    --chart-1: #ddb049;
+    --chart-2: #c7a05b;
+    --chart-3: #68718a;
+    --chart-4: #515561;
+    --chart-5: #ddcca9;
+    --shadow-gold: 0 10px 40px -10px rgba(221, 176, 73, 0.35);
+    --shadow-elevated: 0 20px 60px -20px rgba(0, 0, 0, 0.5);
+  }
+}
+
 @layer base {
   html {
     box-sizing: border-box;
     overflow-x: hidden;
-    scrollbar-gutter: auto;
     scrollbar-width: none;
+    -ms-overflow-style: none;
   }
 
   *,
@@ -139,6 +174,7 @@
   body {
     overflow-x: hidden;
     scrollbar-width: none;
+    -ms-overflow-style: none;
   }
   .gold-scrollbar {
     scrollbar-color: var(--color-gold) transparent;
@@ -256,6 +292,7 @@ input[type="date"]::-moz-calendar-picker-indicator {
 }
 
 @utility bg-gradient-dark {
+  background: radial-gradient(ellipse at top, #252527 0%, #131315 60%);
   background: radial-gradient(ellipse at top, oklch(0.25 0.005 270) 0%, oklch(0.15 0.005 270) 60%);
 }
 
